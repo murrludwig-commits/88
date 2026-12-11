@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useSettings, isInstalled } from '../stores/settings';
 import { childrenOf, DESKTOP, TRASH, useFs, type FsNode } from '../stores/fs';
@@ -10,7 +10,6 @@ import { newFolder, newTextFile, openNode, renameNode } from '../os/actions';
 import { useSplitView, useViewport } from '../os/hooks';
 import type { AppId } from '../os/types';
 import { currentWallpaper } from './Wallpaper';
-import { useLongPress } from './ContextMenu';
 
 interface DesktopItem {
   key: string;
@@ -108,8 +107,7 @@ export function Desktop() {
     { label: 'Schreibtisch anpassen …', onClick: () => openApp('settings', { pane: 'desktop' }) },
   ];
 
-  const longPress = useLongPress((x, y) => openMenu(x, y, desktopMenu()));
-
+  // Long press on iPad arrives as a synthesized contextmenu event (see os/gestures.ts)
   return (
     <div
       className="absolute inset-0"
@@ -121,7 +119,6 @@ export function Desktop() {
         e.preventDefault();
         openMenu(e.clientX, e.clientY, desktopMenu());
       }}
-      {...longPress}
     >
       {items.map((it, i) => (
         <DesktopIcon
@@ -182,8 +179,6 @@ function DesktopIcon(props: {
 }) {
   const { item, pos, size, width, selected, darkWall, mobile } = props;
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const lastTap = useRef(0);
-  const longPress = useLongPress((x, y) => props.onMenu(x, y));
 
   const findTargets = (x: number, y: number, self: HTMLElement) => {
     self.style.pointerEvents = 'none';
@@ -198,13 +193,8 @@ function DesktopIcon(props: {
     if (e.button !== 0) return;
     e.stopPropagation();
     props.onSelect();
-    const now = Date.now();
-    if (e.pointerType !== 'mouse' && now - lastTap.current < 350) {
-      props.onOpen();
-      return;
-    }
-    lastTap.current = now;
-    if (mobile) return;
+    const touch = e.pointerType !== 'mouse';
+    const downAt = Date.now();
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const sx = e.clientX;
@@ -214,7 +204,8 @@ function DesktopIcon(props: {
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - sx;
       const dy = ev.clientY - sy;
-      if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      if (mobile) return; // Split View: icons stay in their grid
       moved = true;
       last = { x: pos.x + dx, y: pos.y + dy };
       setDrag(last);
@@ -227,6 +218,9 @@ function DesktopIcon(props: {
       if (moved) {
         const t = findTargets(ev.clientX, ev.clientY, el);
         props.onDrop(last, t.key && t.key !== item.key ? t.key : null, t.trash);
+      } else if (touch && Date.now() - downAt < 500) {
+        // iPad: a single tap opens (a long press opens the context menu instead)
+        props.onOpen();
       }
       setDrag(null);
     };
@@ -251,7 +245,6 @@ function DesktopIcon(props: {
         e.stopPropagation();
         props.onMenu(e.clientX, e.clientY);
       }}
-      {...longPress}
     >
       <div
         className="flex items-center justify-center rounded-[10px] p-1"

@@ -22,12 +22,16 @@ import { ACTIVITY_LABELS, type ActivityType } from '../../stores/activities';
 import { FOCUS_LABELS, notify } from '../../stores/notifications';
 import { DEFAULT_ISLAND } from '../../stores/settings';
 import type { FocusMode } from '../../os/events';
-import { ArrowUp, ArrowDown } from 'lucide-react';
+import { ArrowUp, ArrowDown, Tablet } from 'lucide-react';
+import { toggleBrowserFullscreen, useBrowserFullscreen, isStandalone } from '../../os/fullscreen';
+import { SHORTCUTS, EXTRA_SHORTCUTS } from '../../os/shortcuts';
+import { useViewport, safeArea } from '../../os/hooks';
 
-type Pane = 'profile' | 'island' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Pane = 'profile' | 'ipad' | 'island' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
 
 const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string }[] = [
   { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93' },
+  { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff' },
   { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000' },
   { id: 'appearance', label: 'Erscheinungsbild', icon: Palette, color: '#1d1d1f' },
   { id: 'wallpaper', label: 'Hintergrundbild', icon: ImageIcon, color: '#40c8e0' },
@@ -107,6 +111,7 @@ export default function Settings({ params }: WindowProps) {
             <h1 className="text-[20px] font-bold">{PANES.find((p) => p.id === pane)?.label}</h1>
           </div>
           {pane === 'profile' && <ProfilePane />}
+          {pane === 'ipad' && <IPadPane />}
           {pane === 'island' && <IslandPane />}
           {pane === 'appearance' && <AppearancePane />}
           {pane === 'wallpaper' && <WallpaperPane />}
@@ -257,7 +262,7 @@ function IslandPane() {
         <Row label="Größe">{seg(isl.size, [['s', 'Klein'], ['m', 'Mittel'], ['l', 'Groß']], (v) => s.setIsland({ size: v }))}</Row>
         <Row label="Animationstempo">{seg(isl.speed, [['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']], (v) => s.setIsland({ speed: v }))}</Row>
         <Row label="Live-Aktivität" hint="Erweitert zeigt zusätzlich den Titel in der Insel">{seg(isl.display, [['compact', 'Kompakt'], ['extended', 'Erweitert']], (v) => s.setIsland({ display: v }))}</Row>
-        <Row label="Vorschau beim Darüberfahren" hint="Am PC: Maus über die Insel zeigt Details">
+        <Row label="Vorschau beim Darüberfahren" hint="Mit Trackpad oder Maus am iPad: Zeiger über die Insel zeigt Details">
           <Switch label="Hover-Vorschau" on={isl.hoverPeek} onChange={(v) => s.setIsland({ hoverPeek: v })} />
         </Row>
       </Group>
@@ -409,12 +414,9 @@ function DockPane() {
     <>
       <Group title="Verhalten">
         <Row label="Größe">
-          <input aria-label="Dock-Größe" type="range" min={38} max={78} value={s.dockSize} onChange={(e) => s.set({ dockSize: Number(e.target.value) })} className="range w-[160px]" />
+          <input aria-label="Dock-Größe" type="range" min={52} max={84} value={Math.max(52, s.dockSize)} onChange={(e) => s.set({ dockSize: Number(e.target.value) })} className="range w-[160px]" />
         </Row>
-        <Row label="Vergrößerung" hint="Symbole wachsen unter dem Mauszeiger">
-          <Switch label="Vergrößerung" on={s.dockMagnification} onChange={(v) => s.set({ dockMagnification: v })} />
-        </Row>
-        <Row label="Dock automatisch ein- und ausblenden">
+        <Row label="Dock automatisch ein- und ausblenden" hint="Einblenden: vom unteren Rand nach oben wischen">
           <Switch label="Automatisch ausblenden" on={s.dockAutohide} onChange={(v) => s.set({ dockAutohide: v })} />
         </Row>
       </Group>
@@ -521,10 +523,65 @@ function AnimationsPane() {
       <Row label="Fenster- und Systemanimationen" hint="Öffnen, Schließen, Minimieren ins Dock, Launchpad, Dynamic Island">
         <Switch label="Animationen" on={s.animations} onChange={(v) => s.set({ animations: v })} />
       </Row>
-      <Row label="Dock-Vergrößerung">
-        <Switch label="Dock-Vergrößerung" on={s.dockMagnification} onChange={(v) => s.set({ dockMagnification: v })} />
-      </Row>
     </Group>
+  );
+}
+
+function IPadPane() {
+  const browserFull = useBrowserFullscreen();
+  const standalone = isStandalone();
+  const vp = useViewport();
+  const ins = safeArea();
+  const portrait = vp.h > vp.w;
+  return (
+    <>
+      <Group title="Vollbild">
+        <Row label="iPad-Vollbild" hint={standalone ? 'Läuft als Web-App vom Home-Bildschirm – ohne Safari-Leisten' : browserFull ? 'Aktiv – Safari-Leisten ausgeblendet' : 'Blendet die Safari-Leisten aus (Fullscreen API)'}>
+          <button className="btn btn-primary" onClick={() => void toggleBrowserFullscreen()} disabled={standalone}>
+            {browserFull ? 'Beenden' : 'Vollbild'}
+          </button>
+        </Row>
+        <Row label="Als App installieren" hint="Safari → Teilen → „Zum Home-Bildschirm“. Danach startet Aurora OS randlos wie eine eigene App.">
+          <span className="muted text-[12px]">{standalone ? 'Installiert ✓' : 'Nicht installiert'}</span>
+        </Row>
+        <Row label="App-Vollbild" hint="Blendet Menüleiste und Dock für das aktive Fenster aus – ⌥F oder grünen Knopf lange drücken">
+          <span className="muted text-[12px]">pro Fenster</span>
+        </Row>
+      </Group>
+      <Group title="Bildschirm">
+        <Row label="Ausrichtung">
+          <span className="muted text-[12px]">{portrait ? 'Hochformat' : 'Querformat'} · {vp.w} × {vp.h} pt</span>
+        </Row>
+        <Row label="Safe Areas" hint="Statusleiste & Home-Indikator werden freigehalten">
+          <span className="muted text-[12px] tabular-nums">
+            oben {ins.top} · unten {ins.bottom} · links {ins.left} · rechts {ins.right}
+          </span>
+        </Row>
+      </Group>
+      <Group title="Gesten">
+        {[
+          ['Vom oberen Rand rechts nach unten wischen', 'Kontrollzentrum'],
+          ['Vom oberen Rand links nach unten wischen', 'Mitteilungszentrale'],
+          ['Vom oberen Rand Mitte nach unten wischen', 'Dynamic Island – Vollansicht'],
+          ['Vom unteren Rand nach oben wischen', 'Home (alle Fenster ausblenden)'],
+          ['Lange drücken', 'Kontextmenü'],
+          ['Island nach unten ziehen / nach oben schieben', 'Aufklappen / zuklappen'],
+          ['Grünen Fensterknopf lange drücken', 'Vollbild, links/rechts anordnen'],
+          ['Fenster an den Bildschirmrand ziehen', 'Halbe Bildschirmbreite / maximieren'],
+        ].map(([g, a]) => (
+          <Row key={g} label={g}>
+            <span className="muted text-[12px]">{a}</span>
+          </Row>
+        ))}
+      </Group>
+      <Group title="Externe Tastatur">
+        {[...SHORTCUTS.map((s) => [s.keys, s.label]), ...EXTRA_SHORTCUTS].map(([k, l]) => (
+          <Row key={k + l} label={l}>
+            <kbd className="rounded-md bg-[var(--input-bg)] px-2 py-0.5 font-sans text-[12px] font-semibold">{k}</kbd>
+          </Row>
+        ))}
+      </Group>
+    </>
   );
 }
 

@@ -68,7 +68,7 @@ function seed(): Record<string, FsNode> {
     file(
       'Willkommen.txt',
       DESKTOP,
-      'Willkommen bei Aurora OS!\n\nTipps:\n• Doppelklicke Symbole, um sie zu öffnen.\n• Rechtsklick auf den Schreibtisch öffnet das Kontextmenü.\n• ⌘/Strg + Leertaste öffnet die Suche.\n• Spiele Desktop Quest, um neue Hintergründe und Dock-Themes freizuschalten.\n\nViel Spaß!',
+      'Willkommen bei Aurora OS!\n\nTipps:\n• Tippe Symbole an, um sie zu öffnen.\n• Lange drücken öffnet das Kontextmenü.\n• Vom oberen Rand rechts nach unten wischen: Kontrollzentrum.\n• Mit Tastatur: ⌥ Leertaste öffnet die Suche, ⌘ halten zeigt alle Kürzel.\n• Spiele Desktop Quest, um neue Hintergründe und Dock-Themes freizuschalten.\n\nViel Spaß!',
     ),
     file('Einkaufsliste.txt', DOCUMENTS, '- Äpfel\n- Hafermilch\n- Kaffeebohnen\n- Brot'),
     file('Ideen.md', projects.id, '# Projektideen\n\n1. Eigene Wetter-App\n2. Pixel-Art-Editor\n3. Desktop Quest Level-Editor'),

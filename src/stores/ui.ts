@@ -21,6 +21,10 @@ interface UIState {
   controlCenterOpen: boolean;
   contextMenu: { x: number; y: number; items: MenuItem[] } | null;
   aboutOpen: boolean;
+  /** Exposé: overview of all open windows */
+  exposeOpen: boolean;
+  /** keyboard shortcut overlay (hold ⌘ on an external keyboard) */
+  shortcutsOpen: boolean;
   setPhase: (p: SessionPhase) => void;
   set: (patch: Partial<Omit<UIState, 'set' | 'setPhase' | 'openContextMenu' | 'closeAllOverlays'>>) => void;
   openContextMenu: (x: number, y: number, items: MenuItem[]) => void;
@@ -35,11 +39,13 @@ export const useUI = create<UIState>()((set) => ({
   controlCenterOpen: false,
   contextMenu: null,
   aboutOpen: false,
+  exposeOpen: false,
+  shortcutsOpen: false,
   setPhase: (phase) => set({ phase }),
   set: (patch) => set(patch),
   openContextMenu: (x, y, items) => set({ contextMenu: { x, y, items } }),
   closeAllOverlays: () =>
-    set({ launchpadOpen: false, spotlightOpen: false, notificationCenterOpen: false, controlCenterOpen: false, contextMenu: null }),
+    set({ launchpadOpen: false, spotlightOpen: false, notificationCenterOpen: false, controlCenterOpen: false, contextMenu: null, exposeOpen: false }),
 }));
 
 /* ---------- Dialog service (prompt / confirm / alert) ---------- */

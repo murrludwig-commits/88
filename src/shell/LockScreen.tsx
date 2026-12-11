@@ -175,7 +175,7 @@ export function LockScreen() {
           {!entering && (
             <motion.div className="flex items-center gap-1.5 text-[12px] opacity-75" animate={{ opacity: [0.45, 0.9, 0.45] }} transition={{ repeat: Infinity, duration: 2.4 }}>
               {hasPin ? <Lock size={12} /> : <Unlock size={12} />}
-              {hasPin ? 'Klicken, um PIN einzugeben' : 'Klicken oder nach oben wischen zum Entsperren'}
+              {hasPin ? 'Tippen, um den PIN einzugeben' : 'Nach oben wischen oder tippen zum Entsperren'}
             </motion.div>
           )}
         </div>

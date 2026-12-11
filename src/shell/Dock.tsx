@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { useSettings, isInstalled } from '../stores/settings';
-import { useWindows, openApp } from '../stores/windows';
+import { useWindows, openApp, useAppFullscreen } from '../stores/windows';
 import { useUI, type MenuItem } from '../stores/ui';
 import { useFs, TRASH } from '../stores/fs';
 import { APPS } from '../os/registry';
@@ -118,16 +118,42 @@ export function Dock() {
     prevRunning.current = new Set(running);
   }, [windows]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const base = mobile ? 42 : s.dockSize;
-  const magnify = s.dockMagnification && !mobile;
-  // Phones: like a phone dock, only the most important pinned apps (the rest via Launchpad)
-  const MOBILE_PRIORITY: AppId[] = ['finder', 'safari', 'notes', 'quest', 'settings'];
-  const pinned = mobile
-    ? [...MOBILE_PRIORITY.filter((a) => s.pinnedApps.includes(a)), ...s.pinnedApps.filter((a) => !MOBILE_PRIORITY.includes(a))].slice(0, 5)
-    : s.pinnedApps;
-  const apps: AppId[] = ([...pinned, ...[...running].filter((a) => !pinned.includes(a as AppId))] as AppId[]).filter((a) => isInstalled(a, s.installedApps));
+  const recentApps = useWindows((w) => w.recent);
+  const appFull = useAppFullscreen();
+  // iPad dock: touch-sized icons, no mouse magnification (that is a desktop-PC feature)
+  const base = mobile ? 46 : Math.max(52, s.dockSize);
+  const magnify = false;
+  // Split View / Slide Over: only the most important pinned apps (the rest via Launchpad)
+  const SPLIT_PRIORITY: AppId[] = ['finder', 'safari', 'notes', 'quest', 'settings'];
+  const pinned = (
+    mobile ? [...SPLIT_PRIORITY.filter((a) => s.pinnedApps.includes(a)), ...s.pinnedApps.filter((a) => !SPLIT_PRIORITY.includes(a))].slice(0, 5) : s.pinnedApps
+  ).filter((a) => isInstalled(a, s.installedApps));
+  // iPadOS-style "recent" section: running or recently used apps that are not pinned
+  const recent = [...new Set([...[...running].filter((a) => !pinned.includes(a as AppId)), ...recentApps.filter((a) => !pinned.includes(a))])]
+    .filter((a) => isInstalled(a as AppId, s.installedApps))
+    .slice(0, mobile ? 1 : 3) as AppId[];
   const theme = DOCK_THEMES.find((t) => t.id === s.dockTheme) ?? DOCK_THEMES[0];
-  const hidden = s.dockAutohide && !revealed && !mobile;
+  const hidden = appFull || (s.dockAutohide && !revealed && !mobile);
+
+  const appSlot = (id: AppId) => (
+    <DockSlot
+      key={id}
+      mouseX={mouseX}
+      base={base}
+      magnify={magnify}
+      label={APPS[id].name}
+      running={running.has(id)}
+      dataApp={id}
+      bounceKey={bounces[id]}
+      onClick={() => {
+        ui.closeAllOverlays();
+        useWindows.getState().activateApp(id);
+      }}
+      onMenu={(x, y) => ui.openContextMenu(x, y, appMenu(id))}
+    >
+      {(size) => <MotionIcon size={size}>{(n) => <AppIcon spec={APPS[id].icon} size={n} />}</MotionIcon>}
+    </DockSlot>
+  );
 
   const appMenu = (id: AppId): MenuItem[] => {
     const own = windows.filter((w) => w.appId === id);
@@ -170,25 +196,9 @@ export function Dock() {
           <DockSlot mouseX={mouseX} base={base} magnify={magnify} label="Launchpad" onClick={() => ui.set({ launchpadOpen: !ui.launchpadOpen })}>
             {(size) => <MotionIcon size={size}>{(n) => <LaunchpadIcon size={n} />}</MotionIcon>}
           </DockSlot>
-          {apps.map((id) => (
-            <DockSlot
-              key={id}
-              mouseX={mouseX}
-              base={base}
-              magnify={magnify}
-              label={APPS[id].name}
-              running={running.has(id)}
-              dataApp={id}
-              bounceKey={bounces[id]}
-              onClick={() => {
-                ui.closeAllOverlays();
-                useWindows.getState().activateApp(id);
-              }}
-              onMenu={(x, y) => ui.openContextMenu(x, y, appMenu(id))}
-            >
-              {(size) => <MotionIcon size={size}>{(n) => <AppIcon spec={APPS[id].icon} size={n} />}</MotionIcon>}
-            </DockSlot>
-          ))}
+          {pinned.map(appSlot)}
+          {recent.length > 0 && <div className="mx-[3px] mb-[11px] w-px self-stretch bg-[var(--border-strong)]" aria-hidden />}
+          {recent.map(appSlot)}
           <div className="mx-[3px] mb-[11px] w-px self-stretch bg-[var(--border-strong)]" />
           <DockSlot
             mouseX={mouseX}

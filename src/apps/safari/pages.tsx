@@ -4,6 +4,7 @@ import { openApp } from '../../stores/windows';
 import { useGame, highscore } from '../../stores/game';
 import { ACHIEVEMENTS } from '../quest/data';
 import { AuroraLogo } from '../../os/Logo';
+import { SHORTCUTS, EXTRA_SHORTCUTS } from '../../os/shortcuts';
 import { useDownloads } from '../../stores/downloads';
 import { useSettings, OPTIONAL_APPS } from '../../stores/settings';
 import { APPS } from '../../os/registry';
@@ -298,22 +299,15 @@ export const PAGES: Record<string, SitePage> = {
           <h1 className="text-[28px] font-bold">Aurora-Hilfe</h1>
         </div>
         <h2 className="mb-1 mt-4 text-[18px] font-semibold">Fenster</h2>
-        <p className="muted">Titelleiste ziehen zum Verschieben, Ränder ziehen zum Skalieren. An den linken/rechten Bildschirmrand ziehen teilt den Bildschirm, an den oberen Rand ziehen maximiert. Doppelklick auf die Titelleiste zoomt.</p>
+        <p className="muted">Titelleiste mit dem Finger ziehen zum Verschieben, Ränder oder den Griff unten rechts ziehen zum Skalieren. An den linken/rechten Bildschirmrand ziehen teilt den Bildschirm, an den oberen Rand ziehen maximiert. Den grünen Knopf lange drücken für Vollbild und Anordnen. ⌥E zeigt alle Fenster im Exposé.</p>
         <h2 className="mb-1 mt-4 text-[18px] font-semibold">Dynamic Island</h2>
-        <p className="muted">Klick öffnet die erweiterte Ansicht (Musik & Aktionen), Doppelklick die Detailansicht mit Systeminfos. Benachrichtigungen in der Insel öffnen per Klick die zugehörige App.</p>
+        <p className="muted">Tippen oder nach unten ziehen öffnet die interaktive Ansicht, nochmals nach unten ziehen, Doppeltippen oder lange drücken die Vollansicht mit Mitteilungen und Steuerung. Mitteilungen in der Insel öffnen per Tipp die zugehörige App.</p>
         <h2 className="mb-1 mt-4 text-[18px] font-semibold">Widgets</h2>
-        <p className="muted">Rechtsklick auf ein Widget für Größe und Optionen. Über „Darstellung → Desktop-Widgets bearbeiten“ lassen sich Widgets hinzufügen.</p>
+        <p className="muted">Ein Widget lange drücken für Größe und Optionen. Über „Darstellung → Desktop-Widgets bearbeiten“ lassen sich Widgets hinzufügen.</p>
         <h2 id="tastatur" className="mb-2 mt-4 text-[18px] font-semibold">Tastaturkurzbefehle</h2>
         <table className="w-full text-[14px]">
           <tbody>
-            {[
-              ['⌘/Strg + Leertaste', 'Aurora-Suche'],
-              ['F4 oder ⌥ + L', 'Launchpad'],
-              ['⌘/Strg + ⌥ + Q', 'Bildschirm sperren'],
-              ['⌘/Strg + S', 'In TextEdit sichern'],
-              ['Pfeiltasten/WASD + Leertaste', 'Desktop Quest steuern'],
-              ['P oder Esc', 'Desktop Quest pausieren'],
-            ].map(([k, v]) => (
+            {[...SHORTCUTS.map((s) => [s.keys, s.label]), ...EXTRA_SHORTCUTS].map(([k, v]) => (
               <tr key={k} className="border-b border-[var(--border)]">
                 <td className="py-1.5 font-mono text-[13px]">{k}</td>
                 <td className="muted py-1.5">{v}</td>

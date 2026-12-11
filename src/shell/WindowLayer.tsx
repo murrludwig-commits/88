@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useWindows } from '../stores/windows';
 import { useSettings } from '../stores/settings';
+import { useUI } from '../stores/ui';
 import { Window, snapRect } from './Window';
 
 function SnapPreview() {
@@ -26,11 +27,30 @@ function SnapPreview() {
 
 export function WindowLayer() {
   const windows = useWindows((s) => s.windows);
+  const exposeOpen = useUI((u) => u.exposeOpen);
+  // Exposé order: visible windows (front first), then minimized ones
+  const order = [...windows].sort((a, b) => Number(a.minimized) - Number(b.minimized) || b.z - a.z).map((w) => w.id);
   return (
     <div className="pointer-events-none absolute inset-0 [&>*]:pointer-events-auto">
       <AnimatePresence>
+        {exposeOpen && (
+          <motion.button
+            key="expose-backdrop"
+            aria-label="Exposé schließen"
+            className="absolute inset-0 z-[8590] cursor-default"
+            style={{ background: 'rgba(0,0,0,.38)', WebkitBackdropFilter: 'blur(18px)', backdropFilter: 'blur(18px)' }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => useUI.getState().set({ exposeOpen: false })}
+          >
+            {windows.length === 0 && <span className="text-[17px] font-medium text-white/80">Keine geöffneten Fenster</span>}
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
         {windows.map((w) => (
-          <Window key={w.id} win={w} />
+          <Window key={w.id} win={w} expose={exposeOpen ? { index: order.indexOf(w.id), count: windows.length } : null} />
         ))}
       </AnimatePresence>
       <SnapPreview />

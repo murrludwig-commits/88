@@ -455,7 +455,7 @@ function Gallery() {
       <div className="mb-3 flex items-center justify-between">
         <div>
           <div className="text-[15px] font-semibold">Widgets</div>
-          <div className="muted text-[12px]">Ziehen zum Verschieben · Ecke ziehen für Größe · Rechtsklick für Optionen</div>
+          <div className="muted text-[12px]">Ziehen zum Verschieben · Ecke ziehen für Größe · Lange drücken für Optionen</div>
         </div>
         <button className="btn btn-primary" onClick={() => setEditing(false)}>
           Fertig

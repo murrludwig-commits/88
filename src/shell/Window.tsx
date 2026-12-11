@@ -1,10 +1,11 @@
 import { Component, Suspense, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Minimize2 } from 'lucide-react';
 import type { WindowState } from '../os/types';
 import { APPS } from '../os/registry';
 import { MENUBAR_H, useWindows } from '../stores/windows';
 import { useSettings } from '../stores/settings';
+import { useUI } from '../stores/ui';
 import { useSplitView, useViewport, screenSize, safeArea } from '../os/hooks';
 
 interface WindowCtx {
@@ -45,31 +46,60 @@ function Spinner() {
 }
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+// Touch-sized resize zones (iPad): wide edges and large corners
 const EDGES: { edge: Edge; cls: string; cursor: string }[] = [
-  { edge: 'n', cls: 'top-[-4px] left-2 right-2 h-2', cursor: 'ns-resize' },
-  { edge: 's', cls: 'bottom-[-4px] left-2 right-2 h-2', cursor: 'ns-resize' },
-  { edge: 'e', cls: 'right-[-4px] top-2 bottom-2 w-2', cursor: 'ew-resize' },
-  { edge: 'w', cls: 'left-[-4px] top-2 bottom-2 w-2', cursor: 'ew-resize' },
-  { edge: 'ne', cls: 'right-[-5px] top-[-5px] h-3 w-3', cursor: 'nesw-resize' },
-  { edge: 'nw', cls: 'left-[-5px] top-[-5px] h-3 w-3', cursor: 'nwse-resize' },
-  { edge: 'se', cls: 'right-[-5px] bottom-[-5px] h-3 w-3', cursor: 'nwse-resize' },
-  { edge: 'sw', cls: 'left-[-5px] bottom-[-5px] h-3 w-3', cursor: 'nesw-resize' },
+  { edge: 'n', cls: 'top-[-7px] left-6 right-6 h-[14px]', cursor: 'ns-resize' },
+  { edge: 's', cls: 'bottom-[-9px] left-6 right-6 h-[18px]', cursor: 'ns-resize' },
+  { edge: 'e', cls: 'right-[-9px] top-6 bottom-6 w-[18px]', cursor: 'ew-resize' },
+  { edge: 'w', cls: 'left-[-9px] top-6 bottom-6 w-[18px]', cursor: 'ew-resize' },
+  { edge: 'ne', cls: 'right-[-10px] top-[-10px] h-7 w-7', cursor: 'nesw-resize' },
+  { edge: 'nw', cls: 'left-[-10px] top-[-10px] h-7 w-7', cursor: 'nwse-resize' },
+  { edge: 'se', cls: 'right-[-12px] bottom-[-12px] h-9 w-9', cursor: 'nwse-resize' },
+  { edge: 'sw', cls: 'left-[-10px] bottom-[-10px] h-7 w-7', cursor: 'nesw-resize' },
 ];
 
 function TrafficLights({ win, focused }: { win: WindowState; focused: boolean }) {
-  const { close, minimize, toggleMaximize } = useWindows.getState();
-  const base = 'group/tl flex h-3 w-3 items-center justify-center rounded-full text-[8px] font-black leading-none';
+  const { close, minimize, toggleMaximize, toggleFullscreen, update } = useWindows.getState();
+  const dot = 'flex h-[14px] w-[14px] items-center justify-center rounded-full text-[9px] font-black leading-none';
   const off = !focused ? 'bg-[var(--border-strong)]' : '';
+  // iPad has no hover: symbols stay faintly visible on the focused window
+  const glyph = focused ? 'opacity-60' : 'opacity-0';
+  const tileMenu = (x: number, y: number) => {
+    const dockReserve = useSettings.getState().dockSize + 22;
+    useUI.getState().openContextMenu(x, y, [
+      { label: win.fullscreen ? 'Vollbild beenden' : 'Vollbild', shortcut: '⌥F', onClick: () => toggleFullscreen(win.id) },
+      { separator: true },
+      { label: 'Links anordnen', onClick: () => update(win.id, { ...snapRect('left', dockReserve), maximized: false, fullscreen: false }) },
+      { label: 'Rechts anordnen', onClick: () => update(win.id, { ...snapRect('right', dockReserve), maximized: false, fullscreen: false }) },
+      { label: win.maximized ? 'Verkleinern' : 'Maximieren', onClick: () => toggleMaximize(win.id) },
+    ]);
+  };
+  // Small macOS dots, but each one sits in a 28 px touch target
   return (
-    <div className="group/tls flex items-center gap-2" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <button aria-label="Schließen" className={`${base} ${off || 'bg-[#ff5f57]'} group-hover/tls:bg-[#ff5f57]`} onClick={() => close(win.id)}>
-        <span className="text-[#7a0c06] opacity-0 group-hover/tls:opacity-100">×</span>
+    <div className="-ml-1.5 flex items-center" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <button aria-label="Schließen" className="flex h-7 w-7 items-center justify-center" onClick={() => close(win.id)}>
+        <span className={`${dot} ${off || 'bg-[#ff5f57]'}`}>
+          <span className={`text-[#7a0c06] ${glyph}`}>×</span>
+        </span>
       </button>
-      <button aria-label="Minimieren" className={`${base} ${off || 'bg-[#febc2e]'} group-hover/tls:bg-[#febc2e]`} onClick={() => minimize(win.id)}>
-        <span className="text-[#8a5a00] opacity-0 group-hover/tls:opacity-100">−</span>
+      <button aria-label="Minimieren" className="flex h-7 w-7 items-center justify-center" onClick={() => minimize(win.id)}>
+        <span className={`${dot} ${off || 'bg-[#febc2e]'}`}>
+          <span className={`text-[#8a5a00] ${glyph}`}>−</span>
+        </span>
       </button>
-      <button aria-label="Maximieren" className={`${base} ${off || 'bg-[#28c840]'} group-hover/tls:bg-[#28c840]`} onClick={() => toggleMaximize(win.id)}>
-        <span className="text-[#0b5e17] opacity-0 group-hover/tls:opacity-100">{win.maximized ? '‹›' : '+'}</span>
+      <button
+        aria-label="Maximieren (lange drücken für mehr)"
+        className="flex h-7 w-7 items-center justify-center"
+        onClick={() => toggleMaximize(win.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          tileMenu(e.clientX, e.clientY);
+        }}
+      >
+        <span className={`${dot} ${off || 'bg-[#28c840]'}`}>
+          <span className={`text-[#0b5e17] ${glyph}`}>{win.maximized ? '‹›' : '+'}</span>
+        </span>
       </button>
     </div>
   );
@@ -91,7 +121,7 @@ function dockTarget(appId: string) {
   return { x: r.left + r.width / 2 - safeArea().left, y: r.top + r.height / 2 - safeArea().top };
 }
 
-export const Window = memo(function Window({ win }: { win: WindowState }) {
+export const Window = memo(function Window({ win, expose }: { win: WindowState; expose?: { index: number; count: number } | null }) {
   const app = APPS[win.appId];
   const focused = useWindows((s) => s.focusedId === win.id);
   const { focus, update, toggleMaximize, close } = useWindows.getState();
@@ -108,18 +138,23 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
     document.body.classList.toggle('aurora-dragging', interacting);
   }, [interacting]);
 
-  const maximized = win.maximized || mobile;
-  const bottomReserve = mobile ? 84 : autohide ? 6 : dockSize + 22;
-  const frame = maximized
-    ? { x: 0, y: MENUBAR_H, w: vp.w, h: vp.h - MENUBAR_H - bottomReserve }
-    : { x: win.x, y: win.y, w: win.w, h: win.h };
+  const full = !!win.fullscreen;
+  const maximized = win.maximized || mobile || full;
+  const bottomReserve = autohide && !mobile ? 6 : dockSize + 22;
+  const frame = full
+    ? { x: 0, y: 0, w: vp.w, h: vp.h }
+    : maximized
+      ? { x: 0, y: MENUBAR_H, w: vp.w, h: vp.h - MENUBAR_H - bottomReserve }
+      : { x: win.x, y: win.y, w: win.w, h: win.h };
 
-  // Keep windows reachable when the viewport shrinks.
+  // iPad rotation / Split View: fit windows into the new screen size and keep them reachable.
   useEffect(() => {
     if (maximized) return;
-    const nx = Math.min(win.x, vp.w - 80);
-    const ny = Math.min(win.y, vp.h - 80);
-    if (nx !== win.x || ny !== win.y) update(win.id, { x: Math.max(0, nx), y: Math.max(MENUBAR_H, ny) });
+    const w = Math.max(Math.min(app.minSize.w, vp.w - 16), Math.min(win.w, vp.w - 16));
+    const h = Math.max(Math.min(app.minSize.h, vp.h - MENUBAR_H - bottomReserve - 8), Math.min(win.h, vp.h - MENUBAR_H - bottomReserve - 8));
+    const x = Math.max(0, Math.min(win.x, vp.w - w));
+    const y = Math.max(MENUBAR_H, Math.min(win.y, vp.h - bottomReserve - h));
+    if (w !== win.w || h !== win.h || x !== win.x || y !== win.y) update(win.id, { x, y, w, h });
   }, [vp.w, vp.h]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startDrag = (e: React.PointerEvent) => {
@@ -211,16 +246,35 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
     target.addEventListener('pointerup', onUp);
   };
 
+  // Exposé: the real window glides into a grid cell, scaled down (macOS Mission Control style)
+  let exposeTarget: { x: number; y: number; scale: number } | null = null;
+  if (expose) {
+    const cols = Math.ceil(Math.sqrt(expose.count * (vp.w / Math.max(1, vp.h))));
+    const rows = Math.ceil(expose.count / cols);
+    const top = MENUBAR_H + 50;
+    const areaH = vp.h - top - (dockSize + 40);
+    const cellW = (vp.w - 60) / cols;
+    const cellH = areaH / rows;
+    const col = expose.index % cols;
+    const row = Math.floor(expose.index / cols);
+    const scale = Math.min(1, (cellW * 0.86) / frame.w, (cellH * 0.78) / frame.h);
+    const cx = 30 + cellW * col + cellW / 2;
+    const cy = top + cellH * row + cellH * 0.45;
+    exposeTarget = { x: cx - (frame.x + frame.w / 2), y: cy - (frame.y + frame.h / 2), scale };
+  }
+
   // Genie-like minimize: shrink towards the dock icon
-  const minTarget = win.minimized ? dockTarget(win.appId) : null;
-  const animateTo = minTarget
-    ? {
-        opacity: 0,
-        scale: 0.12,
-        x: minTarget.x - (frame.x + frame.w / 2),
-        y: minTarget.y - (frame.y + frame.h / 2),
-      }
-    : { opacity: 1, scale: 1, x: 0, y: 0 };
+  const minTarget = win.minimized && !expose ? dockTarget(win.appId) : null;
+  const animateTo = exposeTarget
+    ? { opacity: 1, ...exposeTarget }
+    : minTarget
+      ? {
+          opacity: 0,
+          scale: 0.12,
+          x: minTarget.x - (frame.x + frame.w / 2),
+          y: minTarget.y - (frame.y + frame.h / 2),
+        }
+      : { opacity: 1, scale: 1, x: 0, y: 0 };
 
   const Comp = app.component;
   const ctx = useMemo<WindowCtx>(
@@ -245,9 +299,9 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
         top: frame.y,
         width: frame.w,
         height: frame.h,
-        zIndex: win.z,
-        pointerEvents: win.minimized ? 'none' : 'auto',
-        borderRadius: maximized ? (mobile ? 0 : 10) : 12,
+        zIndex: expose ? 8600 + win.z : full ? 6800 + win.z : win.z,
+        pointerEvents: win.minimized && !expose ? 'none' : 'auto',
+        borderRadius: full ? 0 : maximized ? (mobile ? 0 : 12) : 14,
         background: 'var(--window-bg)',
         WebkitBackdropFilter: 'var(--blur)',
         backdropFilter: 'var(--blur)',
@@ -259,12 +313,33 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
       animate={animateTo}
       exit={animations ? { opacity: 0, scale: 0.92, transition: { duration: 0.16 } } : { opacity: 0, transition: { duration: 0 } }}
       transition={animations ? { type: 'spring', stiffness: 380, damping: 32, mass: 0.7 } : { duration: 0 }}
-      onPointerDownCapture={() => focus(win.id)}
+      onPointerDownCapture={() => !expose && focus(win.id)}
     >
+      {/* Exposé: whole window is one tap target; label underneath */}
+      {expose && (
+        <button
+          aria-label={`${win.title} anzeigen`}
+          className="absolute inset-0 z-30 cursor-pointer rounded-[inherit] ring-[var(--accent)] hover:ring-4"
+          style={{ borderRadius: 'inherit' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            useUI.getState().set({ exposeOpen: false });
+            focus(win.id);
+          }}
+        >
+          <span
+            className="glass absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-1.5 text-[15px] font-semibold shadow-lg"
+            style={{ transform: `translateX(-50%) scale(${1 / (exposeTarget?.scale ?? 1)})`, transformOrigin: 'top center' }}
+          >
+            {win.title}
+            {win.minimized ? ' · minimiert' : ''}
+          </span>
+        </button>
+      )}
       <div className="relative flex h-full flex-col overflow-hidden" style={{ borderRadius: 'inherit' }}>
-        {/* Title bar */}
+        {/* Title bar (hidden in app full-screen mode) */}
         <div
-          className="toolbar relative flex h-[38px] shrink-0 items-center px-3"
+          className={`toolbar relative flex h-[44px] shrink-0 items-center px-3 ${full ? 'hidden' : ''}`}
           style={{ touchAction: 'none' }}
           onPointerDown={startDrag}
           onDoubleClick={() => !mobile && toggleMaximize(win.id)}
@@ -296,6 +371,22 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
         EDGES.map(({ edge, cls, cursor }) => (
           <div key={edge} className={`absolute ${cls}`} style={{ cursor, touchAction: 'none' }} onPointerDown={startResize(edge)} />
         ))}
+      {/* Visible resize grip for touch (bottom-right) */}
+      {!maximized && focused && (
+        <svg className="pointer-events-none absolute bottom-[3px] right-[3px] opacity-40" width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+          <path d="M14 4 L4 14 M14 9 L9 14" stroke="var(--text)" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      )}
+      {/* App full screen: floating exit control */}
+      {full && !win.minimized && (
+        <button
+          aria-label="Vollbild beenden"
+          className="glass absolute left-3 top-3 z-10 flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium opacity-70 shadow-lg transition hover:opacity-100 active:opacity-100"
+          onClick={() => useWindows.getState().toggleFullscreen(win.id)}
+        >
+          <Minimize2 size={14} /> Vollbild beenden
+        </button>
+      )}
     </motion.div>
   );
 });

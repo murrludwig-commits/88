@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, LayoutGrid, List, Search, FolderPlus, FilePlus, Monitor, FileText, Download, Image as ImageIcon, Music, HardDrive, Trash2, PanelRight, ArrowUpDown } from 'lucide-react';
 import type { WindowProps } from '../../os/types';
 import { useWindowCtx } from '../../shell/Window';
@@ -53,6 +53,8 @@ export default function Finder({ params }: WindowProps) {
   const [preview, setPreview] = useState(!mobile);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const openMenu = useUI((u) => u.openContextMenu);
+  // iPad: a finger tap opens items, mouse/trackpad clicks only select (like Finder)
+  const lastPointer = useRef('mouse');
 
   const folderId = nodes[history[hIndex]] ? history[hIndex] : DESKTOP;
   const folder = nodes[folderId];
@@ -322,7 +324,11 @@ export default function Finder({ params }: WindowProps) {
                   <div
                     key={n.id}
                     className={`flex flex-col items-center gap-1 rounded-lg p-2 ${dropTarget === n.id ? 'ring-2 ring-[var(--accent)]' : ''}`}
-                    onPointerDown={() => setSelected(n.id)}
+                    onPointerDown={(e) => {
+                      lastPointer.current = e.pointerType;
+                      setSelected(n.id);
+                    }}
+                    onClick={() => lastPointer.current === 'touch' && (n.kind === 'folder' ? navigate(n.id) : openNode(n))}
                     onDoubleClick={() => (n.kind === 'folder' ? navigate(n.id) : openNode(n))}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -365,7 +371,11 @@ export default function Finder({ params }: WindowProps) {
                       <tr
                         key={n.id}
                         className={`${selected === n.id ? 'bg-[var(--accent)] text-white' : i % 2 ? 'bg-[var(--hover)]' : ''} ${dropTarget === n.id ? 'outline outline-2 outline-[var(--accent)]' : ''}`}
-                        onPointerDown={() => setSelected(n.id)}
+                        onPointerDown={(e) => {
+                          lastPointer.current = e.pointerType;
+                          setSelected(n.id);
+                        }}
+                        onClick={() => lastPointer.current === 'touch' && (n.kind === 'folder' ? navigate(n.id) : openNode(n))}
                         onDoubleClick={() => (n.kind === 'folder' ? navigate(n.id) : openNode(n))}
                         onContextMenu={(e) => {
                           e.preventDefault();

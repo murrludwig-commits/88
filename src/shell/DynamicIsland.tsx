@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Pause, Play, SkipBack, SkipForward, Plus, RotateCcw, Square, Flag, ExternalLink, Trophy, X, Music2, Timer, Watch, Download,
   PackagePlus, Gamepad2, CalendarDays, Wifi, WifiOff, Bluetooth, BellOff, Moon, Sun, Settings2, Shuffle, Repeat, Repeat1, Volume2,
-  SunMedium, ListMusic, Speaker, Headphones, Bell, Trash2,
+  SunMedium, ListMusic, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid,
 } from 'lucide-react';
 import { useIsland, type IslandTransient } from '../stores/island';
 import { useActivities, sortedActivities, primaryActivity, ACTIVITY_LABELS, type Activity } from '../stores/activities';
@@ -22,6 +22,7 @@ import { BatteryGlyph, useBattery } from '../os/system';
 import { useSplitView, useNow, useResolvedDark } from '../os/hooks';
 import { relativeTime, toDateKey } from '../os/utils';
 import { bus, type FocusMode } from '../os/events';
+import { toggleBrowserFullscreen, useBrowserFullscreen } from '../os/fullscreen';
 import type { AppId } from '../os/types';
 
 /* ------------------------------------------------------------------ helpers */
@@ -591,6 +592,7 @@ function ControlsSection() {
   const s = useSettings();
   const dark = useResolvedDark();
   const battery = useBattery();
+  const browserFull = useBrowserFullscreen();
   const tile = (on: boolean, icon: React.ReactNode, label: string, sub: string, onClick: () => void) => (
     <button className="card flex items-center gap-2 p-2 text-left" onClick={onClick}>
       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${on ? 'bg-[var(--accent)] text-white' : 'bg-[var(--input-bg)]'}`}>{icon}</span>
@@ -618,6 +620,8 @@ function ControlsSection() {
         })}
         {tile(s.doNotDisturb, <BellOff size={15} />, 'Nicht stören', s.doNotDisturb ? 'Nur kritische Meldungen' : 'Aus', () => s.set({ doNotDisturb: !s.doNotDisturb }))}
         {tile(dark, dark ? <Moon size={15} /> : <Sun size={15} />, dark ? 'Dunkelmodus' : 'Hellmodus', 'Tippen zum Wechseln', () => s.set({ theme: dark ? 'light' : 'dark' }))}
+        {tile(browserFull, <Maximize2 size={15} />, 'iPad-Vollbild', browserFull ? 'Aktiv' : 'Safari-Leisten ausblenden', () => void toggleBrowserFullscreen())}
+        {tile(false, <LayoutGrid size={15} />, 'Exposé', 'Alle Fenster zeigen', () => (useUI.getState().set({ exposeOpen: true }), useIsland.getState().setMode('compact')))}
       </div>
       <div className="card p-2">
         <div className="mb-1.5 text-[11px] font-semibold">Fokus</div>
@@ -684,6 +688,8 @@ export function DynamicIsland() {
   const clickTimer = useRef<number | undefined>(undefined);
   const hoverTimer = useRef<number | undefined>(undefined);
   const pressTimer = useRef<number | undefined>(undefined);
+  const touchStartY = useRef(0);
+  const swiped = useRef(false);
   const longPressed = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const [panelRef, panelH] = useMeasure<HTMLDivElement>();
@@ -845,15 +851,32 @@ export function DynamicIsland() {
             clearTimeout(hoverTimer.current);
             if (useIsland.getState().mode === 'peek') setMode('compact');
           }}
-          onTouchStart={() => {
+          data-no-longpress
+          onTouchStart={(e) => {
             longPressed.current = false;
+            touchStartY.current = e.touches[0].clientY;
+            swiped.current = false;
             pressTimer.current = window.setTimeout(() => {
               longPressed.current = true;
               setMode('full');
             }, 550);
           }}
           onTouchEnd={() => clearTimeout(pressTimer.current)}
-          onTouchMove={() => clearTimeout(pressTimer.current)}
+          onTouchMove={(e) => {
+            clearTimeout(pressTimer.current);
+            // iPad: pull the island down to open it, push it up to close it
+            const dy = e.touches[0].clientY - touchStartY.current;
+            if (swiped.current) return;
+            if (dy > 28) {
+              swiped.current = true;
+              longPressed.current = true; // suppress the following click
+              setMode(mode === 'compact' || mode === 'peek' ? 'interactive' : 'full');
+            } else if (dy < -28) {
+              swiped.current = true;
+              longPressed.current = true;
+              setMode('compact');
+            }
+          }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div

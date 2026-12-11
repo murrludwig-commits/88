@@ -64,5 +64,7 @@ export interface WindowState {
   z: number;
   minimized: boolean;
   maximized: boolean;
+  /** App full-screen mode: covers the whole screen, menu bar and dock hide */
+  fullscreen?: boolean;
   params?: Record<string, unknown>;
 }

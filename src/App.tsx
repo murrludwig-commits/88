@@ -16,30 +16,11 @@ import { DynamicIsland } from './shell/DynamicIsland';
 import { WidgetLayer } from './shell/Widgets';
 import { Boot, Shutdown } from './shell/Boot';
 import { LockScreen } from './shell/LockScreen';
-import { lockScreen } from './os/actions';
 import { useScheduler } from './os/scheduler';
 import { initActivitySources } from './os/activitySources';
-
-function useGlobalShortcuts() {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (useUI.getState().phase !== 'desktop') return;
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.code === 'Space') {
-        e.preventDefault();
-        useUI.getState().set({ spotlightOpen: !useUI.getState().spotlightOpen, launchpadOpen: false });
-      } else if (e.key === 'F4' || (e.altKey && e.code === 'KeyL')) {
-        e.preventDefault();
-        useUI.getState().set({ launchpadOpen: !useUI.getState().launchpadOpen });
-      } else if (mod && e.altKey && e.code === 'KeyQ') {
-        e.preventDefault();
-        lockScreen();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-}
+import { useKeyboardShortcuts } from './os/shortcuts';
+import { useIPadGestures } from './os/gestures';
+import { ShortcutsOverlay } from './shell/ShortcutsOverlay';
 
 function Brightness() {
   const b = useSettings((s) => s.brightness);
@@ -49,8 +30,10 @@ function Brightness() {
 
 export default function App() {
   useApplyTheme();
-  useGlobalShortcuts();
   const phase = useUI((s) => s.phase);
+  // iPad input: external keyboard (⌥ shortcuts, hold ⌘) and system gestures (edge swipes, long press)
+  useKeyboardShortcuts(phase === 'desktop');
+  useIPadGestures(phase === 'desktop');
   // Alarms, timers and reminders keep running on the lock screen too
   useScheduler(phase === 'desktop' || phase === 'locked');
   // Central activity manager: music, timers, stopwatch, downloads, game, calendar → Dynamic Island
@@ -87,6 +70,7 @@ export default function App() {
               <NotificationCenter />
               <ContextMenuLayer />
               <AboutDialog />
+              <ShortcutsOverlay />
             </div>
           )}
         </motion.div>

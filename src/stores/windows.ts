@@ -24,6 +24,9 @@ interface WindowStore {
   minimize: (id: string) => void;
   restore: (id: string) => void;
   toggleMaximize: (id: string) => void;
+  toggleFullscreen: (id: string) => void;
+  /** recently used apps (newest first) – shown in the iPad dock */
+  recent: AppId[];
   update: (id: string, patch: Partial<WindowState>) => void;
   minimizeAll: () => void;
   /** Clicking a dock icon: open, restore or cycle the app's windows. */
@@ -38,6 +41,7 @@ export const useWindows = create<WindowStore>()((set, get) => ({
   focusedId: null,
   topZ: 10,
   snapPreview: null,
+  recent: [],
   setSnapPreview: (snapPreview) => set({ snapPreview }),
 
   open: (appId, params) => {
@@ -81,7 +85,7 @@ export const useWindows = create<WindowStore>()((set, get) => ({
       maximized: vw < 700, // iPad Split View / Slide Over: windows fill the narrow pane
       params,
     };
-    set({ windows: [...windows, win], topZ: topZ + 1, focusedId: id });
+    set((s) => ({ windows: [...windows, win], topZ: topZ + 1, focusedId: id, recent: [appId, ...s.recent.filter((a) => a !== appId)].slice(0, 6) }));
     islandPush({ kind: 'launch', appId, label: app.name });
     bus.emit('app:launch', { appId });
     return id;
@@ -117,18 +121,21 @@ export const useWindows = create<WindowStore>()((set, get) => ({
 
   minimize: (id) =>
     set((s) => {
-      const windows = s.windows.map((w) => (w.id === id ? { ...w, minimized: true } : w));
+      const windows = s.windows.map((w) => (w.id === id ? { ...w, minimized: true, fullscreen: false } : w));
       return { windows, focusedId: s.focusedId === id ? topVisible(windows) : s.focusedId };
     }),
 
   restore: (id) => get().focus(id),
 
   toggleMaximize: (id) =>
-    set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
+    set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized, fullscreen: false } : w)) })),
+
+  toggleFullscreen: (id) =>
+    set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, fullscreen: !w.fullscreen, minimized: false } : w)), focusedId: id })),
 
   update: (id, patch) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
 
-  minimizeAll: () => set((s) => ({ windows: s.windows.map((w) => ({ ...w, minimized: true })), focusedId: null })),
+  minimizeAll: () => set((s) => ({ windows: s.windows.map((w) => ({ ...w, minimized: true, fullscreen: false })), focusedId: null })),
 
   activateApp: (appId) => {
     const { windows, focusedId } = get();
@@ -154,3 +161,10 @@ export const useWindows = create<WindowStore>()((set, get) => ({
 }));
 
 export const openApp = (appId: AppId, params?: Record<string, unknown>) => useWindows.getState().open(appId, params);
+
+/** The focused window is in app full-screen mode → menu bar and dock hide. */
+export const useAppFullscreen = () =>
+  useWindows((s) => {
+    const f = s.windows.find((w) => w.id === s.focusedId);
+    return !!f && !!f.fullscreen && !f.minimized;
+  });

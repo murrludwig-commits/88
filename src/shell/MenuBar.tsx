@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Search, Wifi, WifiOff, SlidersHorizontal } from 'lucide-react';
-import { useWindows, openApp } from '../stores/windows';
+import { Search, Wifi, WifiOff, SlidersHorizontal, Maximize2, Minimize2 } from 'lucide-react';
+import { useWindows, openApp, useAppFullscreen } from '../stores/windows';
+import { toggleBrowserFullscreen, useBrowserFullscreen } from '../os/fullscreen';
 import { useUI, type MenuItem } from '../stores/ui';
 import { useSettings } from '../stores/settings';
 import { APPS } from '../os/registry';
@@ -24,6 +25,8 @@ export function MenuBar() {
   const now = useNow(1000);
   const mobile = useSplitView();
   const battery = useBattery();
+  const appFull = useAppFullscreen();
+  const browserFull = useBrowserFullscreen();
   const app = focused ? APPS[focused.appId] : null;
   const appName = app?.name ?? 'Finder';
   const wm = useWindows.getState();
@@ -92,7 +95,10 @@ export function MenuBar() {
       key: 'window',
       label: 'Fenster',
       items: [
-        { label: 'Minimieren', disabled: !focused, onClick: () => focused && wm.minimize(focused.id) },
+        { label: 'Minimieren', shortcut: '⌥M', disabled: !focused, onClick: () => focused && wm.minimize(focused.id) },
+        { label: focused?.fullscreen ? 'App-Vollbild beenden' : 'App-Vollbild', shortcut: '⌥F', disabled: !focused, onClick: () => focused && wm.toggleFullscreen(focused.id) },
+        { label: 'Exposé – alle Fenster', shortcut: '⌥E', onClick: () => ui.set({ exposeOpen: true }) },
+        { label: 'iPad-Vollbild (Safari)', onClick: () => void toggleBrowserFullscreen() },
         { label: focused?.maximized ? 'Verkleinern' : 'Zoomen', disabled: !focused, onClick: () => focused && wm.toggleMaximize(focused.id) },
         { separator: true },
         { label: 'Alle minimieren', onClick: () => wm.minimizeAll() },
@@ -129,7 +135,7 @@ export function MenuBar() {
       className={`absolute inset-x-0 top-0 z-[7000] flex h-[30px] items-center justify-between px-2 text-[13px] ${textCls}`}
       style={{ background: 'var(--menubar-bg)', WebkitBackdropFilter: 'var(--blur)', backdropFilter: 'var(--blur)' }}
       initial={{ y: -30 }}
-      animate={{ y: 0 }}
+      animate={{ y: appFull ? -40 : 0 }}
       transition={{ delay: 0.35, type: 'spring', stiffness: 260, damping: 30 }}
     >
       <div className="flex items-center">
@@ -178,6 +184,14 @@ export function MenuBar() {
             <Search size={14} strokeWidth={2.4} />
           </button>
         )}
+        <button
+          className="flex h-[24px] items-center rounded-[5px] px-1.5 hover:bg-white/20"
+          aria-label={browserFull ? 'Vollbild beenden' : 'Vollbild'}
+          title={browserFull ? 'Vollbild beenden' : 'iPad-Vollbild'}
+          onClick={() => void toggleBrowserFullscreen()}
+        >
+          {browserFull ? <Minimize2 size={14} strokeWidth={2.4} /> : <Maximize2 size={14} strokeWidth={2.4} />}
+        </button>
         <button
           className="flex h-[24px] items-center rounded-[5px] px-1.5 hover:bg-white/20"
           aria-label="Kontrollzentrum"

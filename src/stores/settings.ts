@@ -82,7 +82,7 @@ const defaults = {
   accent: '#0a84ff',
   wallpaper: 'dynamic',
   customWallpaperFileId: null as string | null,
-  dockSize: 54,
+  dockSize: 60,
   dockMagnification: true,
   dockAutohide: false,
   dockTheme: 'glass',
