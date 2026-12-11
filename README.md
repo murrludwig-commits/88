@@ -4,6 +4,10 @@ Ein simuliertes, von macOS und iPadOS inspiriertes Mini-Betriebssystem als Web-A
 
 > Aurora OS ist kein echtes Betriebssystem. Daten bleiben lokal im Browser (IndexedDB & LocalStorage). Nach außen gehen nur Anfragen, die du auslöst: Webseiten im Navigator, Wetter (Open-Meteo), Karten (OpenStreetMap) und – wenn eingerichtet – Fragen an Claude. Es werden keine Apple-Logos oder -Assets verwendet.
 
+## Signalpult
+
+Das Soundboard und Turnier-Pult **Signalpult 8.5** liegt als eigenständige Datei `signalpult.html` im Hauptordner (Anleitung: [SIGNALPULT.md](SIGNALPULT.md)) und ist zusätzlich als App in Aurora OS eingebaut (`public/apps/signalpult.html`, identische Kopie).
+
 ## Starten
 
 ```bash
