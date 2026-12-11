@@ -13,6 +13,7 @@ export interface OSEventMap {
   'activity:end': { id: string };
   'system:message': { icon: string; title: string; body?: string };
   'focus:change': { mode: FocusMode };
+  'assistant:answer': { question: string };
 }
 
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical';

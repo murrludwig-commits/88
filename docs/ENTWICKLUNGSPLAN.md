@@ -44,3 +44,20 @@ Grenzen der Testumgebung: Chromium feuert bei Langdruck ein natives `contextmenu
 **D – Tastaturkürzel.** iPadOS reserviert u. a. ⌘Leertaste (Spotlight), ⌘Tab und viele Safari-Kürzel (⌘L, ⌘W, ⌘T). Aurora OS nutzt daher ⌥-Kombinationen, die Safari an die Seite weitergibt.
 
 **E – Vollbild.** iPad Safari unterstützt die Fullscreen API für Elemente. Wo sie fehlt oder gesperrt ist, erklärt das System den Weg „Teilen → Zum Home-Bildschirm“ (Manifest mit `display: fullscreen`). Zusätzlich gibt es einen eigenen App-Vollbildmodus, der Menüleiste und Dock ausblendet.
+
+**F – Face ID.** Gesichtserkennung läuft vollständig lokal (`@vladmandic/face-api`, MIT). Gespeichert wird nur ein Merkmalsvektor aus 128 Zahlen, kein Foto. Face ID setzt einen PIN voraus und ist ein Komfort-Entsperren, kein Sicherheitsmerkmal wie das echte Face ID (ein Foto kann es täuschen). In der Claude-Ansicht ist die Kamera gesperrt; dort bleibt der PIN.
+
+**G – Sprach-KI „Aurora“ in der Dynamic Island.** Gestartet wird sie mit langem Drücken der Island und Loslassen, mit „Aurora fragen“ oder mit ⌥A. Das Loslassen gilt als Nutzergeste, die das Mikrofon braucht. Weil die Island beim Morphen ihren Inhalt austauscht, hängt der Loslassen-Handler direkt am berührten Element.
+- Zugang zu Claude:
+  1. In Claude geöffnet nutzt Aurora die Plattform-Funktion `sample`. Das läuft über das Claude-Konto der Person, die Aurora OS öffnet; beim ersten Mal fragt Claude um Erlaubnis.
+  2. Selbst gehostet läuft sie mit dem eigenen API-Schlüssel über das offizielle SDK, Modell `claude-opus-5-5` mit Streaming. Serverseitige Fallbacks bei Ablehnung sind aktiviert (`fallbacks: "default"`); Effort ist „low“ (schnell) bzw. „medium“ (gründlich). Der Schlüssel liegt AES-GCM-verschlüsselt mit einem nicht exportierbaren WebCrypto-Schlüssel vor, auf Wunsch auch nur im Arbeitsspeicher.
+- Werkzeuge: Aurora bedient das System über 9 echte Funktionen: Status, App öffnen, Timer, Notiz, Erinnerung, Termin, Musik, Systemeinstellung, Dateisuche. Eingaben werden vor der Ausführung geprüft.
+- Sprache: Eingabe über das Diktat der Claude-Ansicht oder die Spracherkennung des Browsers (de-DE), sonst per Tastatur. Ausgabe über die Claude-Stimme oder `speechSynthesis`.
+- Gespräche werden nicht gespeichert.
+
+Testprotokoll KI (29/29 bestanden):
+- Langdruck, Zuhören und Timer per Sprache (wirklich gestartet, vorgelesen)
+- getippte Folgefrage mit Systemstatus und mitgeschicktem Verlauf
+- Dunkelmodus per Sprache, ⌥A, „Aurora fragen“, Schließen per Tippen daneben
+- Einstellungsseite
+- Selbst-Hosting gegen eine nachgebildete API: Notiz wirklich angelegt; Werkzeug-Ergebnis zurückgeschickt; Anfrage mit Modell, Fallbacks, Effort und Caching geprüft; Schlüssel nicht im Klartext gespeichert

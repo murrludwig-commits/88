@@ -3,6 +3,7 @@ import { useUI } from '../stores/ui';
 import { useWindows } from '../stores/windows';
 import { useIsland } from '../stores/island';
 import { lockScreen } from './actions';
+import { useAssistant } from '../stores/assistant';
 
 /**
  * Keyboard shortcuts for an external iPad keyboard (Magic Keyboard / Smart Keyboard).
@@ -39,6 +40,16 @@ export const SHORTCUTS: Shortcut[] = [
     },
   },
   { keys: '⌥ I', label: 'Dynamic Island – Vollansicht', code: 'KeyI', run: () => useIsland.getState().setMode(useIsland.getState().mode === 'full' ? 'compact' : 'full') },
+  {
+    keys: '⌥ A',
+    label: 'Aurora (Sprach-KI) – sprechen',
+    code: 'KeyA',
+    run: () => {
+      const a = useAssistant.getState();
+      if (a.open && a.phase === 'listening') a.stopListening();
+      else (a.show(), a.startListening());
+    },
+  },
   { keys: '⌥ C', label: 'Kontrollzentrum', code: 'KeyC', run: () => ui().set({ controlCenterOpen: !ui().controlCenterOpen, notificationCenterOpen: false }) },
   { keys: '⌥ N', label: 'Mitteilungszentrale', code: 'KeyN', run: () => ui().set({ notificationCenterOpen: !ui().notificationCenterOpen, controlCenterOpen: false }) },
   { keys: '⌥ Q', label: 'Bildschirm sperren', code: 'KeyQ', run: () => lockScreen() },

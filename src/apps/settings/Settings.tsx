@@ -29,13 +29,18 @@ import { deleteFace } from '../../os/faceid';
 import { toggleBrowserFullscreen, useBrowserFullscreen, isStandalone } from '../../os/fullscreen';
 import { SHORTCUTS, EXTRA_SHORTCUTS } from '../../os/shortcuts';
 import { useViewport, safeArea } from '../../os/hooks';
+import { Mic } from 'lucide-react';
+import { useAssistant, usePrefs } from '../../stores/assistant';
+import { saveApiKey, hasStoredApiKey, forgetApiKey, loadApiKey, maskKey } from '../../os/secret';
+import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
-type Pane = 'profile' | 'ipad' | 'island' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Pane = 'profile' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
 
 const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string }[] = [
   { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93' },
   { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff' },
   { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000' },
+  { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff' },
   { id: 'appearance', label: 'Erscheinungsbild', icon: Palette, color: '#1d1d1f' },
   { id: 'wallpaper', label: 'Hintergrundbild', icon: ImageIcon, color: '#40c8e0' },
   { id: 'dock', label: 'Dock', icon: PanelBottom, color: '#0a84ff' },
@@ -116,6 +121,7 @@ export default function Settings({ params }: WindowProps) {
           {pane === 'profile' && <ProfilePane />}
           {pane === 'ipad' && <IPadPane />}
           {pane === 'island' && <IslandPane />}
+          {pane === 'assistant' && <AssistantPane />}
           {pane === 'appearance' && <AppearancePane />}
           {pane === 'wallpaper' && <WallpaperPane />}
           {pane === 'dock' && <DockPane />}
@@ -772,6 +778,123 @@ function ResetPane() {
             Alles löschen …
           </button>
         </Row>
+      </Group>
+    </>
+  );
+}
+
+function AssistantPane() {
+  const prefs = usePrefs();
+  const backend = useAssistant((a) => a.backend);
+  const refresh = useAssistant((a) => a.refreshBackend);
+  const [key, setKey] = useState('');
+  const [remember, setRemember] = useState(true);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [stored, setStored] = useState(false);
+  const reload = async () => {
+    setCurrent(await loadApiKey());
+    setStored(await hasStoredApiKey());
+    await refresh();
+  };
+  useEffect(() => {
+    prepareVoice();
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const save = async () => {
+    const k = key.trim();
+    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) {
+      await dialogs.alert('Das sieht nicht nach einem Anthropic-API-Schlüssel aus', 'Er beginnt mit „sk-ant-“. Du bekommst ihn in der Claude Console unter „API Keys“.');
+      return;
+    }
+    await saveApiKey(k, remember);
+    setKey('');
+    await reload();
+    notify({ title: 'API-Schlüssel gespeichert', body: remember ? 'Verschlüsselt auf diesem Gerät' : 'Nur für diese Sitzung', appId: 'settings' });
+  };
+  const status =
+    backend === 'artifact'
+      ? ['Über dein Claude-Konto', 'Aurora OS läuft in Claude. Antworten zählen zu deiner normalen Claude-Nutzung; beim ersten Mal fragt Claude um Erlaubnis.', '#30d158']
+      : backend === 'api'
+        ? ['Eigener API-Schlüssel', 'Anfragen gehen direkt von diesem iPad an die Anthropic-API und werden über deinen Schlüssel abgerechnet.', '#30d158']
+        : backend === 'none'
+          ? ['Nicht eingerichtet', 'Öffne Aurora OS in Claude oder hinterlege unten einen eigenen API-Schlüssel.', '#ff9f0a']
+          : ['Wird geprüft …', '', '#8e8e93'];
+  return (
+    <>
+      <Group title="Zugang zu Claude">
+        <div className="flex items-start gap-3 px-3 py-3">
+          <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: status[2] }} />
+          <div>
+            <div className="text-[13px] font-semibold" data-testid="assistant-backend">{status[0]}</div>
+            <div className="muted text-[12px]">{status[1]}</div>
+          </div>
+        </div>
+      </Group>
+      {backend !== 'artifact' && (
+        <Group title="Eigener API-Schlüssel (selbst gehostet)">
+          {current && (
+            <Row label={maskKey(current)} hint={stored ? 'Verschlüsselt gespeichert (AES-GCM, Schlüssel nicht auslesbar)' : 'Nur im Arbeitsspeicher – weg nach dem Neuladen'}>
+              <button className="btn" onClick={async () => (await forgetApiKey(), await reload())}>
+                Entfernen
+              </button>
+            </Row>
+          )}
+          <div className="flex flex-col gap-2 px-3 py-3">
+            <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" aria-label="API-Schlüssel" value={key} onChange={(e) => setKey(e.target.value)} />
+            <div className="flex items-center justify-between gap-2">
+              <div className="segmented">
+                <button className={remember ? 'on' : ''} onClick={() => setRemember(true)}>Verschlüsselt speichern</button>
+                <button className={!remember ? 'on' : ''} onClick={() => setRemember(false)}>Nur diese Sitzung</button>
+              </div>
+              <button className="btn btn-primary" disabled={!key.trim()} onClick={save}>
+                Sichern
+              </button>
+            </div>
+            <div className="muted text-[11px] leading-snug">
+              Den Schlüssel bekommst du in der Claude Console (console.anthropic.com → API Keys). Er wird nur an api.anthropic.com gesendet. Tipp: Lege einen eigenen Schlüssel mit Ausgabenlimit nur für Aurora an.
+            </div>
+          </div>
+        </Group>
+      )}
+      <Group title="Antworten">
+        <Row label="Antwortstil" hint="Schnell antwortet sofort; Gründlich denkt länger nach (besser bei kniffligen Fragen)">
+          <div className="segmented">
+            <button className={!prefs.thorough ? 'on' : ''} onClick={() => prefs.set({ thorough: false })}>Schnell</button>
+            <button className={prefs.thorough ? 'on' : ''} onClick={() => prefs.set({ thorough: true })}>Gründlich</button>
+          </div>
+        </Row>
+        <Row label="Antworten vorlesen">
+          <Switch label="Antworten vorlesen" on={prefs.speakReplies} onChange={(v) => prefs.set({ speakReplies: v })} />
+        </Row>
+        <Row label="Sprechtempo" hint={`${prefs.rate.toFixed(1)}×`}>
+          <div className="flex items-center gap-2">
+            <input type="range" min={0.7} max={1.5} step={0.1} value={prefs.rate} aria-label="Sprechtempo" onChange={(e) => prefs.set({ rate: Number(e.target.value) })} />
+            <button className="btn" onClick={() => void speak('Hallo, ich bin Aurora. So klinge ich.', prefs.rate)}>
+              Probe
+            </button>
+          </div>
+        </Row>
+        <Row label="Spracheingabe" hint={canListen() ? 'Verfügbar – beim ersten Mal fragt das iPad nach dem Mikrofon' : 'In dieser Ansicht nicht verfügbar – tippen geht immer'}>
+          <span className="muted text-[12px]">{canListen() ? 'Bereit' : '—'}</span>
+        </Row>
+      </Group>
+      <Group title="So startest du Aurora">
+        <div className="flex flex-col gap-1 px-3 py-3 text-[13px]">
+          <div>• Dynamic Island <b>gedrückt halten</b> und loslassen – dann sprechen</div>
+          <div>• Island antippen → „Aurora fragen“</div>
+          <div>• Externe Tastatur: <b>⌥ A</b></div>
+          <div className="muted mt-1 text-[12px]">Beispiele: „Stell einen Timer auf 5 Minuten“, „Was steht morgen an?“, „Schreib eine Notiz: Milch kaufen“, „Mach den Dunkelmodus an“, „Spiel Musik“.</div>
+        </div>
+      </Group>
+      <Group title="Datenschutz">
+        <div className="muted px-3 py-3 text-[12px] leading-snug">
+          Nur was du Aurora fragst, die letzten Gesprächsrunden und – wenn nötig – die abgefragten Systemdaten (z. B. Termine oder Dateinamen) gehen an Claude. Gespräche werden nicht gespeichert und sind nach dem Neuladen weg.
+          Die Spracherkennung übernimmt dein Browser bzw. Claude.
+          <button className="btn mt-2" onClick={() => useAssistant.getState().clear()}>
+            Aktuelles Gespräch löschen
+          </button>
+        </div>
       </Group>
     </>
   );

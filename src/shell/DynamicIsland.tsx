@@ -3,9 +3,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Pause, Play, SkipBack, SkipForward, Plus, RotateCcw, Square, Flag, ExternalLink, Trophy, X, Music2, Timer, Watch, Download,
   PackagePlus, Gamepad2, CalendarDays, Wifi, WifiOff, Bluetooth, BellOff, Moon, Sun, Settings2, Shuffle, Repeat, Repeat1, Volume2,
-  SunMedium, ListMusic, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid, Globe,
+  SunMedium, ListMusic, Sparkles, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid, Globe,
 } from 'lucide-react';
 import { useIsland, type IslandTransient } from '../stores/island';
+import { useAssistant } from '../stores/assistant';
+import { AssistantPanel, AssistantOrb } from './AssistantPanel';
 import { useActivities, sortedActivities, primaryActivity, ACTIVITY_LABELS, type Activity } from '../stores/activities';
 import { useMusic, TRACKS, trackLength } from '../stores/music';
 import { useSettings } from '../stores/settings';
@@ -348,6 +350,12 @@ function InteractivePanel({ list, primary }: { list: Activity[]; primary: Activi
           <button className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] hover:bg-white/20" onClick={() => setMode('full')}>
             <Settings2 size={11} /> Mehr
           </button>
+          <button
+            className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] hover:bg-white/20"
+            onClick={() => (setMode('compact'), useAssistant.getState().show(), useAssistant.getState().startListening())}
+          >
+            <Sparkles size={11} /> Aurora fragen
+          </button>
         </div>
         <div className="flex gap-1.5">
           {primary?.closable && (
@@ -685,6 +693,10 @@ export function DynamicIsland() {
   const mobile = useSplitView();
   const { island, scale, spring, colors } = useIslandConfig();
   const focus = useSettings((s) => s.focus);
+  const assistantOpen = useAssistant((s) => s.open);
+  const assistantPhase = useAssistant((s) => s.phase);
+  const assistantSpeaking = useAssistant((s) => s.speaking);
+  const pressedForAssistant = useRef(false);
   const clickTimer = useRef<number | undefined>(undefined);
   const hoverTimer = useRef<number | undefined>(undefined);
   const pressTimer = useRef<number | undefined>(undefined);
@@ -708,6 +720,13 @@ export function DynamicIsland() {
       if (Math.abs(dy) > Math.abs(dx) && e.cancelable) e.preventDefault();
       if (swiped.current) return;
       if (Math.abs(dy) > 8) clearTimeout(pressTimer.current);
+      if (useAssistant.getState().open) {
+        if (dy < -28) {
+          swiped.current = true;
+          useAssistant.getState().hide();
+        }
+        return;
+      }
       if (dy > 28) {
         swiped.current = true;
         longPressed.current = true; // suppress the click that may follow
@@ -744,6 +763,19 @@ export function DynamicIsland() {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
   const maxW = vw - 16;
 
+  // Close the assistant on outside tap / Escape
+  useEffect(() => {
+    if (!assistantOpen) return;
+    const onDown = (e: PointerEvent) => !rootRef.current?.contains(e.target as Node) && useAssistant.getState().hide();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useAssistant.getState().hide();
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [assistantOpen]);
+
   // Close panels on outside click / Escape
   useEffect(() => {
     if (mode === 'compact' || mode === 'peek') return;
@@ -771,7 +803,17 @@ export function DynamicIsland() {
   let key = 'idle';
   const showTransient = current && (mode === 'compact' || mode === 'peek');
 
-  if (mode === 'interactive') {
+  if (assistantOpen) {
+    w = Math.min(440, maxW);
+    h = panelH || 150;
+    radius = 32;
+    key = 'assistant';
+    content = (
+      <div ref={panelRef}>
+        <AssistantPanel />
+      </div>
+    );
+  } else if (mode === 'interactive') {
     w = Math.min(390, maxW);
     h = panelH || 200;
     radius = 30;
@@ -787,6 +829,16 @@ export function DynamicIsland() {
     radius = (H + 6) / 2;
     key = 'full-head';
     content = <FullHeader />;
+  } else if (assistantPhase === 'answering' && assistantSpeaking) {
+    // panel closed but still speaking: small orb pill, tap reopens
+    w = Math.round(150 * scale);
+    key = 'assistant-mini';
+    content = (
+      <div className="flex h-full items-center gap-2 px-1.5">
+        <AssistantOrb phase="answering" speaking size={H - 6} />
+        <span className="text-[12px] font-semibold">Aurora spricht</span>
+      </div>
+    );
   } else if (showTransient) {
     const dims: Record<IslandTransient['kind'], [number, number]> = { launch: [250, 40], close: [230, 40], notification: [380, 74], system: [300, 48], game: [320, 56] };
     [w, h] = dims[current.kind];
@@ -835,6 +887,11 @@ export function DynamicIsland() {
   /* ---- interaction ---- */
   const onClick = () => {
     if (longPressed.current) return;
+    if (assistantOpen) return;
+    if (key === 'assistant-mini') {
+      useAssistant.getState().show();
+      return;
+    }
     clearTimeout(clickTimer.current);
     clickTimer.current = window.setTimeout(() => {
       if (showTransient && current.kind === 'notification' && current.appId) {
@@ -851,6 +908,7 @@ export function DynamicIsland() {
     }, 230);
   };
   const onDouble = () => {
+    if (assistantOpen) return;
     clearTimeout(clickTimer.current);
     setMode(mode === 'full' ? 'compact' : 'full');
   };
@@ -867,12 +925,12 @@ export function DynamicIsland() {
         <motion.div
           role="button"
           aria-label="Dynamic Island"
-          aria-expanded={mode !== 'compact'}
+          aria-expanded={mode !== 'compact' || assistantOpen}
           tabIndex={0}
           className="relative overflow-hidden text-white"
           style={{
             background: '#000',
-            boxShadow: mode !== 'compact' || showTransient ? '0 18px 50px rgba(0,0,0,.45), inset 0 0 0 0.5px rgba(255,255,255,.1)' : '0 2px 8px rgba(0,0,0,.25), inset 0 0 0 0.5px rgba(255,255,255,.06)',
+            boxShadow: mode !== 'compact' || showTransient || assistantOpen ? '0 18px 50px rgba(0,0,0,.45), inset 0 0 0 0.5px rgba(255,255,255,.1)' : '0 2px 8px rgba(0,0,0,.25), inset 0 0 0 0.5px rgba(255,255,255,.06)',
             backgroundImage: 'radial-gradient(120% 140% at 50% -40%, rgba(255,255,255,.12), transparent 55%)',
             // vertical drags belong to the island (pull down / push up), not to the browser
             // (otherwise Safari starts its own pull/scroll gesture and stops sending touchmove)
@@ -902,17 +960,34 @@ export function DynamicIsland() {
             touchStartX.current = e.touches[0].clientX;
             swiped.current = false;
             tracking.current = true;
+            if (assistantOpen) return;
+            // the touched node is replaced when the island morphs; its touchend still fires on it (detached),
+            // so listen right there – the release is the user gesture the microphone needs
+            const target = e.target as HTMLElement;
+            const release = () => {
+              window.removeEventListener('touchend', release, true);
+              target.removeEventListener('touchend', release);
+              if (pressedForAssistant.current) {
+                pressedForAssistant.current = false;
+                useAssistant.getState().startListening();
+              }
+            };
+            target.addEventListener('touchend', release, { once: true });
+            window.addEventListener('touchend', release, { capture: true, once: true });
             pressTimer.current = window.setTimeout(() => {
+              // long-press = voice assistant (like holding the side button); full view stays on double-tap / pull-down
               longPressed.current = true;
-              setMode('full');
-            }, 550);
+              pressedForAssistant.current = true;
+              setMode('compact');
+              useAssistant.getState().show();
+            }, 500);
           }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={key}
               className="absolute inset-x-0 top-0"
-              style={{ height: mode === 'interactive' ? 'auto' : '100%' }}
+              style={{ height: mode === 'interactive' || assistantOpen ? 'auto' : '100%' }}
               initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transition: { delay: 0.06, duration: 0.2 } }}
               exit={{ opacity: 0, scale: 0.97, filter: 'blur(4px)', transition: { duration: 0.1 } }}
@@ -924,7 +999,7 @@ export function DynamicIsland() {
 
         {/* Secondary activities as detached bubbles – tap to switch */}
         <AnimatePresence>
-          {(mode === 'compact' || mode === 'peek') && !showTransient && secondary.length > 0 && (
+          {(mode === 'compact' || mode === 'peek') && !showTransient && !assistantOpen && secondary.length > 0 && (
             <motion.div className="flex items-center gap-1" initial={{ opacity: 0, x: -14, scale: 0.6 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: -14, scale: 0.6 }} transition={spring}>
               {secondary.slice(0, mobile ? 1 : 2).map((a) => (
                 <button
@@ -955,7 +1030,7 @@ export function DynamicIsland() {
 
       {/* Full view: liquid-glass sheet below the island */}
       <AnimatePresence>
-        {mode === 'full' && (
+        {mode === 'full' && !assistantOpen && (
           <motion.div
             className="glass mt-2 w-[min(460px,calc(100vw-16px))] overflow-hidden rounded-[26px] text-[var(--text)] shadow-[0_30px_80px_rgba(0,0,0,.4)]"
             style={{ transformOrigin: 'top center' }}
