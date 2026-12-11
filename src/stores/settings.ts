@@ -22,10 +22,10 @@ export const DEFAULT_ISLAND: IslandSettings = {
   size: 'm',
   speed: 'normal',
   display: 'compact',
-  show: { music: true, timer: true, stopwatch: true, download: true, game: true, calendar: true },
-  colors: { music: '#ff375f', timer: '#ff9f0a', stopwatch: '#ffd60a', download: '#0a84ff', game: '#5cf2ff', calendar: '#30d158' },
+  show: { music: true, timer: true, stopwatch: true, download: true, game: true, calendar: true, web: true },
+  colors: { music: '#ff375f', timer: '#ff9f0a', stopwatch: '#ffd60a', download: '#0a84ff', game: '#5cf2ff', calendar: '#30d158', web: '#64d2ff' },
   notifications: { enabled: true, duration: 4, preview: true, group: true },
-  priorities: ['timer', 'game', 'download', 'music', 'stopwatch', 'calendar'],
+  priorities: ['timer', 'game', 'download', 'music', 'web', 'stopwatch', 'calendar'],
   hoverPeek: true,
 };
 

@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { localStore } from '../os/storage';
 import type { AppId, WindowState } from '../os/types';
 import { APPS } from '../os/registry';
 import { uid } from '../os/utils';
@@ -36,7 +38,9 @@ interface WindowStore {
 const topVisible = (windows: WindowState[]) =>
   windows.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0]?.id ?? null;
 
-export const useWindows = create<WindowStore>()((set, get) => ({
+export const useWindows = create<WindowStore>()(
+  persist(
+  (set, get) => ({
   windows: [],
   focusedId: null,
   topZ: 10,
@@ -158,7 +162,27 @@ export const useWindows = create<WindowStore>()((set, get) => ({
     if (minimizedAll) own.forEach((w, i) => i === own.length - 1 || get().update(w.id, { minimized: false }));
     get().focus(own[0].id);
   },
-}));
+  }),
+  {
+    // Window state survives a reload / restart of the iPad web app (positions, sizes, minimized, full screen)
+    name: 'aurora.windows',
+    storage: localStore,
+    version: 1,
+    partialize: (s) =>
+      ({
+        windows: s.windows.filter((w) => isInstalled(w.appId)),
+        topZ: s.topZ,
+        focusedId: s.focusedId,
+        recent: s.recent,
+      }) as unknown as WindowStore,
+    merge: (persisted, current) => {
+      const p = (persisted ?? {}) as Partial<WindowStore>;
+      const windows = (p.windows ?? []).filter((w) => w && APPS[w.appId]);
+      return { ...current, ...p, windows, snapPreview: null };
+    },
+  },
+  ),
+);
 
 export const openApp = (appId: AppId, params?: Record<string, unknown>) => useWindows.getState().open(appId, params);
 

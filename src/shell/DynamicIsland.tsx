@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Pause, Play, SkipBack, SkipForward, Plus, RotateCcw, Square, Flag, ExternalLink, Trophy, X, Music2, Timer, Watch, Download,
   PackagePlus, Gamepad2, CalendarDays, Wifi, WifiOff, Bluetooth, BellOff, Moon, Sun, Settings2, Shuffle, Repeat, Repeat1, Volume2,
-  SunMedium, ListMusic, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid,
+  SunMedium, ListMusic, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid, Globe,
 } from 'lucide-react';
 import { useIsland, type IslandTransient } from '../stores/island';
 import { useActivities, sortedActivities, primaryActivity, ACTIVITY_LABELS, type Activity } from '../stores/activities';
@@ -31,7 +31,7 @@ const ACTION_ICONS: Record<string, React.ComponentType<{ size?: number; fill?: s
   prev: SkipBack, next: SkipForward, play: Play, pause: Pause, plus: Plus, reset: RotateCcw, stop: Square, flag: Flag, open: ExternalLink, trophy: Trophy,
 };
 const TYPE_ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
-  music: Music2, timer: Timer, stopwatch: Watch, download: Download, install: PackagePlus, game: Gamepad2, calendar: CalendarDays,
+  music: Music2, timer: Timer, stopwatch: Watch, download: Download, install: PackagePlus, game: Gamepad2, calendar: CalendarDays, web: Globe,
 };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const sys = (icon: string, title: string, body?: string) => bus.emit('system:message', { icon, title, body });
@@ -689,7 +689,49 @@ export function DynamicIsland() {
   const hoverTimer = useRef<number | undefined>(undefined);
   const pressTimer = useRef<number | undefined>(undefined);
   const touchStartY = useRef(0);
+  const touchStartX = useRef(0);
   const swiped = useRef(false);
+  const tracking = useRef(false);
+
+  /*
+   * Pull-down / push-up on the island. Tracked with window listeners: the touched element may be
+   * swapped out by an animation mid-gesture, and touch events stay bound to the original (then
+   * detached) element – a React handler on the island would miss the movement.
+   */
+  useEffect(() => {
+    const onMove = (e: TouchEvent) => {
+      if (!tracking.current) return;
+      const dy = e.touches[0].clientY - touchStartY.current;
+      const dx = e.touches[0].clientX - touchStartX.current;
+      // Mostly vertical drag on the island: keep the browser from taking over the gesture
+      // (scroll / pull-to-refresh / visual-viewport pan), which would stop further touchmove events.
+      if (Math.abs(dy) > Math.abs(dx) && e.cancelable) e.preventDefault();
+      if (swiped.current) return;
+      if (Math.abs(dy) > 8) clearTimeout(pressTimer.current);
+      if (dy > 28) {
+        swiped.current = true;
+        longPressed.current = true; // suppress the click that may follow
+        const m = useIsland.getState().mode;
+        useIsland.getState().setMode(m === 'compact' || m === 'peek' ? 'interactive' : 'full');
+      } else if (dy < -28) {
+        swiped.current = true;
+        longPressed.current = true;
+        useIsland.getState().setMode('compact');
+      }
+    };
+    const onEnd = () => {
+      tracking.current = false;
+      clearTimeout(pressTimer.current);
+    };
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd, { passive: true });
+    window.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
   const longPressed = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const [panelRef, panelH] = useMeasure<HTMLDivElement>();
@@ -832,7 +874,9 @@ export function DynamicIsland() {
             background: '#000',
             boxShadow: mode !== 'compact' || showTransient ? '0 18px 50px rgba(0,0,0,.45), inset 0 0 0 0.5px rgba(255,255,255,.1)' : '0 2px 8px rgba(0,0,0,.25), inset 0 0 0 0.5px rgba(255,255,255,.06)',
             backgroundImage: 'radial-gradient(120% 140% at 50% -40%, rgba(255,255,255,.12), transparent 55%)',
-            touchAction: 'manipulation',
+            // vertical drags belong to the island (pull down / push up), not to the browser
+            // (otherwise Safari starts its own pull/scroll gesture and stops sending touchmove)
+            touchAction: 'pan-x',
           }}
           initial={false}
           animate={{ width: w, height: h, borderRadius: radius }}
@@ -855,27 +899,13 @@ export function DynamicIsland() {
           onTouchStart={(e) => {
             longPressed.current = false;
             touchStartY.current = e.touches[0].clientY;
+            touchStartX.current = e.touches[0].clientX;
             swiped.current = false;
+            tracking.current = true;
             pressTimer.current = window.setTimeout(() => {
               longPressed.current = true;
               setMode('full');
             }, 550);
-          }}
-          onTouchEnd={() => clearTimeout(pressTimer.current)}
-          onTouchMove={(e) => {
-            clearTimeout(pressTimer.current);
-            // iPad: pull the island down to open it, push it up to close it
-            const dy = e.touches[0].clientY - touchStartY.current;
-            if (swiped.current) return;
-            if (dy > 28) {
-              swiped.current = true;
-              longPressed.current = true; // suppress the following click
-              setMode(mode === 'compact' || mode === 'peek' ? 'interactive' : 'full');
-            } else if (dy < -28) {
-              swiped.current = true;
-              longPressed.current = true;
-              setMode('compact');
-            }
           }}
         >
           <AnimatePresence mode="popLayout" initial={false}>

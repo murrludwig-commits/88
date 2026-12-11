@@ -20,7 +20,7 @@ export const APPS: Record<AppId, AppDefinition> = {
     component: lazy(() => import('../apps/safari/Browser')),
     defaultSize: { w: 980, h: 620 },
     minSize: { w: 420, h: 320 },
-    description: 'Offline-Browser mit Tabs und Favoriten',
+    description: 'Webbrowser mit Tabs, Lesezeichen und Verlauf',
   },
   notes: {
     id: 'notes',

@@ -7,38 +7,51 @@ import { useIsland } from '../stores/island';
  * iPad gestures for the whole OS:
  *  • swipe down from the top edge, right third → Kontrollzentrum
  *  • swipe down from the top edge, left third  → Mitteilungszentrale
- *  • swipe up from the bottom edge              → Home (alle Fenster minimieren, Overlays schließen)
- *  • long press anywhere                        → Kontextmenü (iPad Safari fires no contextmenu event)
+ *  • swipe down from the top edge, middle      → Dynamic Island Vollansicht
+ *  • swipe up from the bottom edge             → Home (alle Fenster ausblenden, Overlays schließen)
+ *  • long press anywhere                       → Kontextmenü (iPad Safari fires no contextmenu event)
+ *
+ * Touch events are used on purpose: with touch-action "manipulation" the browser may take over a
+ * vertical swipe and cancel pointer events (pointercancel) – touchmove keeps firing on iPad Safari.
  */
 export function useIPadGestures(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    let start: { x: number; y: number; t: number; edge: 'top' | 'bottom' | null } | null = null;
+    let start: { x: number; y: number; edge: 'top' | 'bottom' | null } | null = null;
     let longTimer: number | undefined;
     let suppressClick = false;
+    let nativeContextMenu = false;
 
     const isEditable = (el: Element | null) => !!el?.closest('input, textarea, select, [contenteditable="true"], canvas, iframe, [data-no-longpress]');
+    const onIsland = (el: Element | null) => !!el?.closest('[aria-label="Dynamic Island"]');
 
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
-      const h = window.innerHeight;
-      const edge = e.clientY < 28 ? 'top' : e.clientY > h - 24 ? 'bottom' : null;
-      start = { x: e.clientX, y: e.clientY, t: Date.now(), edge };
-      clearTimeout(longTimer);
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        start = null;
+        clearTimeout(longTimer);
+        return;
+      }
+      const t = e.touches[0];
       const target = e.target as Element | null;
+      const h = window.innerHeight;
+      const edge = onIsland(target) ? null : t.clientY < 28 ? 'top' : t.clientY > h - 26 ? 'bottom' : null;
+      start = { x: t.clientX, y: t.clientY, edge };
+      nativeContextMenu = false;
+      clearTimeout(longTimer);
       if (!edge && !isEditable(target)) {
         longTimer = window.setTimeout(() => {
-          if (!start || !target) return;
+          if (!start || !target || nativeContextMenu) return;
           suppressClick = true;
           navigator.vibrate?.(10);
           target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y }));
         }, 550);
       }
     };
-    const onMove = (e: PointerEvent) => {
-      if (!start || e.pointerType !== 'touch') return;
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
+    const onMove = (e: TouchEvent) => {
+      if (!start) return;
+      const t = e.touches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 10) clearTimeout(longTimer);
       const ui = useUI.getState();
       if (start.edge === 'top' && dy > 50) {
@@ -53,9 +66,13 @@ export function useIPadGestures(active: boolean) {
         start = null;
       }
     };
-    const onUp = () => {
+    const onEnd = () => {
       clearTimeout(longTimer);
       start = null;
+    };
+    const onContext = (e: MouseEvent) => {
+      // some browsers already fire a native contextmenu on long press → don't open a second one
+      if (e.isTrusted) nativeContextMenu = true;
     };
     const onClick = (e: MouseEvent) => {
       if (suppressClick) {
@@ -64,17 +81,19 @@ export function useIPadGestures(active: boolean) {
         suppressClick = false;
       }
     };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerup', onUp, true);
-    window.addEventListener('pointercancel', onUp, true);
+    window.addEventListener('touchstart', onStart, { capture: true, passive: true });
+    window.addEventListener('touchmove', onMove, { capture: true, passive: true });
+    window.addEventListener('touchend', onEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', onEnd, { capture: true, passive: true });
+    window.addEventListener('contextmenu', onContext, true);
     window.addEventListener('click', onClick, true);
     return () => {
       clearTimeout(longTimer);
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerup', onUp, true);
-      window.removeEventListener('pointercancel', onUp, true);
+      window.removeEventListener('touchstart', onStart, true);
+      window.removeEventListener('touchmove', onMove, true);
+      window.removeEventListener('touchend', onEnd, true);
+      window.removeEventListener('touchcancel', onEnd, true);
+      window.removeEventListener('contextmenu', onContext, true);
       window.removeEventListener('click', onClick, true);
     };
   }, [active]);

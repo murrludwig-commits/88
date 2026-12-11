@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { SEARCH_ENGINES, useBrowser } from '../../stores/browser';
 import { Star, Shield, ExternalLink, Gamepad2, Newspaper, CloudSun, ChefHat, LifeBuoy, Search } from 'lucide-react';
 import { openApp } from '../../stores/windows';
 import { useGame, highscore } from '../../stores/game';
@@ -204,9 +204,9 @@ export const PAGES: Record<string, SitePage> = {
             <div className="card flex items-start gap-3 p-4">
               <Shield size={22} className="mt-0.5 shrink-0 text-[#30d158]" />
               <div>
-                <div className="text-[14px] font-semibold">Datenschutzbericht</div>
+                <div className="text-[14px] font-semibold">Datenschutz</div>
                 <div className="muted text-[13px]">
-                  Navigator zeigt ausschließlich lokale Offline-Seiten. Es wurden <b>0 Tracker</b> geladen und <b>keine Daten</b> an externe Server übertragen.
+                  Aurora-Seiten (aurora://) sind lokal und übertragen nichts. Websites, die du aufrufst, lädt der Navigator direkt von ihrem Server – eingebettet und abgeschirmt (Sandbox), sodass sie Aurora OS nicht verändern können.
                 </div>
               </div>
             </div>
@@ -367,30 +367,12 @@ export function SearchPage({ query, navigate }: { query: string; navigate: (u: s
           <div className="muted text-[13px]">{p.description}</div>
         </div>
       ))}
-      <div className="card mt-6 p-4 text-[13px]">
-        Im Web suchen? Navigator überträgt keine Daten automatisch.
-        <a className="btn mt-2 w-fit" href={`https://duckduckgo.com/?q=${encodeURIComponent(query)}`} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={13} /> Im echten Browser suchen
-        </a>
+      <div className="card mt-6 flex flex-col gap-2 p-4 text-[13px]">
+        Nichts Passendes in Aurora gefunden?
+        <button className="btn btn-primary w-fit" onClick={() => navigate(SEARCH_ENGINES[useBrowser.getState().searchEngine].url(query))}>
+          <ExternalLink size={13} /> Mit {SEARCH_ENGINES[useBrowser.getState().searchEngine].name} im Web suchen
+        </button>
       </div>
     </Article>
-  );
-}
-
-export function OfflinePage({ url }: { url: string }) {
-  const [opened, setOpened] = useState(false);
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <div className="text-[48px]">🛰️</div>
-      <div className="text-[20px] font-semibold">Seite ist offline nicht verfügbar</div>
-      <div className="muted max-w-[420px] text-[13px]">
-        Navigator ist ein simulierter Browser und lädt keine externen Inhalte, damit keine Daten ungefragt übertragen werden. Du kannst die Adresse ausdrücklich im echten Browser öffnen.
-      </div>
-      <div className="mono rounded bg-[var(--input-bg)] px-2 py-1 text-[12px]">{url}</div>
-      <a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
-        <ExternalLink size={13} /> Im echten Browser öffnen
-      </a>
-      {opened && <div className="muted text-[12px]">Link wurde außerhalb von Aurora OS geöffnet.</div>}
-    </div>
   );
 }

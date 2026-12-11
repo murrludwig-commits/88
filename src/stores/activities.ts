@@ -3,7 +3,7 @@ import type { AppId } from '../os/types';
 import { bus, type FocusMode } from '../os/events';
 
 /** Live activity types shown in the Dynamic Island. */
-export type ActivityType = 'music' | 'timer' | 'stopwatch' | 'download' | 'game' | 'calendar';
+export type ActivityType = 'music' | 'timer' | 'stopwatch' | 'download' | 'game' | 'calendar' | 'web';
 export type ActivityStatus = 'running' | 'paused' | 'waiting' | 'done';
 
 export interface ActivityAction {
@@ -42,6 +42,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   download: 'Downloads & Installationen',
   game: 'Desktop Quest',
   calendar: 'Nächster Termin',
+  web: 'Webseite lädt',
 };
 
 /** Extra priority per focus mode – e.g. "Gaming" puts the game first, "Arbeit" timers & appointments. */

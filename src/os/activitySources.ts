@@ -12,6 +12,7 @@ import { useCalendar } from '../stores/calendar';
 import { openApp } from '../stores/windows';
 import { notify } from '../stores/notifications';
 import { formatBytes, toDateKey } from './utils';
+import { useWebLoads } from '../stores/browser';
 
 /* ---------- game bridge: Desktop Quest registers its controls here ---------- */
 export interface GameInfo {
@@ -175,6 +176,31 @@ function build(): Activity[] {
       });
     }
 
+  /* Browser: websites that are loading */
+  if (show.web)
+    for (const l of Object.values(useWebLoads.getState().loads)) {
+      const secs = Math.floor((now - l.started) / 1000);
+      out.push({
+        id: `web:${l.id}`,
+        type: 'web',
+        title: l.host.replace(/^www\./, ''),
+        subtitle: secs > 10 ? 'Lädt langsam – evtl. in Safari öffnen' : 'Wird geladen …',
+        badge: `${secs} s`,
+        icon: 'web',
+        appId: 'safari',
+        status: 'running',
+        progress: null,
+        startTime: l.started,
+        priority: prio('web'),
+        closable: true,
+        onClose: () => useWebLoads.getState().finish(l.id),
+        actions: [
+          { id: 'safari', label: 'In Safari öffnen', icon: 'open', run: () => window.open(l.url, '_blank', 'noopener,noreferrer'), primary: true },
+          { id: 'hide', label: 'Ausblenden', icon: 'stop', run: () => useWebLoads.getState().finish(l.id) },
+        ],
+      });
+    }
+
   /* Game */
   const g = gameBridge.info;
   if (show.game && g) {
@@ -257,7 +283,7 @@ export function syncActivities() {
 export function initActivitySources() {
   syncActivities();
   const iv = window.setInterval(syncActivities, 500);
-  const unsubs = [useMusic.subscribe(syncActivities), useClock.subscribe(syncActivities), useDownloads.subscribe(syncActivities), useSettings.subscribe(syncActivities)];
+  const unsubs = [useMusic.subscribe(syncActivities), useClock.subscribe(syncActivities), useDownloads.subscribe(syncActivities), useSettings.subscribe(syncActivities), useWebLoads.subscribe(syncActivities)];
   return () => {
     clearInterval(iv);
     unsubs.forEach((u) => u());

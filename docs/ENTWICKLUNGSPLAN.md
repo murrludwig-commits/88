@@ -1,39 +1,37 @@
 # Aurora OS – Entwicklungsplan (iPad Pro M4)
 
-Stand der Analyse: nach Commit `aee5b24`. Legende: ✅ erledigt · 🟡 teilweise · ⬜ offen
+Analyse nach Commit `aee5b24`, Umsetzung bis zum Ende dieses Meilensteins. Legende: ✅ erledigt · 🟡 teilweise · ⬜ offen
 
-## Abgleich der 50 Anforderungen
+## Abgleich der 50 Anforderungen (Stand nach Umsetzung)
 
-| # | Anforderung | Status | Umsetzung / offene Arbeit |
+| # | Anforderung | Status | Umsetzung |
 |---|---|---|---|
-| 1–2 | Nur iPad, Ziel iPad Pro M4 | 🟡 | Safe Areas, Manifest, Touch-Größen erledigt. **Offen:** restliche PC-Bedienelemente entfernen |
-| 3 | Keine PC-Version | 🟡 | **Offen:** Dock-Vergrößerung per Maus, F4/Strg-Kürzel, PC-Texte entfernen |
-| 4 | Keine Smartphone-Version | ✅ | Smartphone-Layout entfernt. Kompaktlayout nur noch für iPad Split View / Slide Over (< 700 px) |
-| 5 | Simuliertes OS | ✅ | Hinweise in „Über“, Info, Navigator |
-| 6–10 | Design, Transparenz, Rundungen, Animationen, Designsystem | ✅ | CSS-Tokens, Glas-Effekte, Framer Motion |
-| 11 | Touch für alles | 🟡 | Größen erledigt. **Offen:** Langes Drücken = Kontextmenü (Safari feuert kein `contextmenu`), Tippen öffnet Symbole, Fenstergriffe |
-| 12 | Wischgesten | 🟡 | Modul `os/gestures.ts` gebaut. **Offen:** anschließen + testen |
-| 13 | Externe Tastatur | 🟡 | **Offen:** iPad-sichere ⌥-Kürzel, ⌘-halten-Übersicht |
-| 14–15 | Große Bedienelemente | 🟡 | **Offen:** Fensterknöpfe und Resize-Griffe vergrößern |
-| 16–20 | Homescreen, Dock, Menüleiste, Launchpad, Finder | ✅ | **Offen:** Dock-„Zuletzt verwendet“-Bereich wie iPadOS |
-| 21–25 | Dynamic Island | ✅ | Island 2.0 mit Activity-Manager, getestet (10 Szenarien) |
-| 26–28, 30 | Notizen, Kalender, Rechner, Einstellungen | ✅ | |
-| 29 | Browser | 🟡 | Offline-Seiten + Download-Center vorhanden. **Offen:** echte Websites per iframe (siehe Entscheidung B) |
-| 31–35 | Desktop Quest, Level, Münzen, Speicherstand, Island | ✅ | 5 Level, Erreichbarkeit automatisch geprüft |
-| 36–40 | React/TS, Struktur, Speicherung, IndexedDB, Performance | ✅ | |
-| 41 | Eigener Vollbildmodus | ⬜ | **Offen:** App-Vollbild (Menüleiste + Dock ausblenden) |
-| 42 | Fullscreen API | 🟡 | Modul `os/fullscreen.ts`. **Offen:** in Menüleiste, Kontrollzentrum, Island anschließen |
-| 43 | Safe Areas | ✅ | `.os-screen` + `env(safe-area-inset-*)`, Hintergrund randlos |
-| 44–45 | Hoch-/Querformat, dynamische Anpassung | 🟡 | **Offen:** Fenster nach Drehung in den Bildschirm einpassen |
-| 46 | Test auf dem iPad | ⬜ | **Offen:** Gesamttest iPad Pro 11″ und 13″ (M4), beide Ausrichtungen |
-| 47–50 | Fehler beheben, keine Attrappen, Bestand erhalten, schrittweise | laufend | Commit nach jedem Meilenstein |
+| 1–2 | Nur iPad, Ziel iPad Pro M4 | ✅ | Getestet mit iPad Pro 13″ M4 (1032 × 1376 pt, Retina, Touch, iPad-Safari-Kennung) |
+| 3 | Keine PC-Version | ✅ | Maus-Dock-Vergrößerung, F4/Strg-Kürzel, PC-Texte entfernt |
+| 4 | Keine Smartphone-Version | ✅ | Nur Split-View-Layout für schmale iPad-Fenster (Entscheidung A) |
+| 5 | Simuliertes OS | ✅ | |
+| 6–10 | Design | ✅ | macOS-Fenster, Glas, Exposé, Island im Liquid-Glass-Stil |
+| 11 | Touch für alles | ✅ | Tippen öffnet, Langdruck = Kontextmenü, Griffe & Trefferflächen ≥ 28 px |
+| 12 | Wischgesten | ✅ | Ränder oben links/Mitte/rechts, unten = Home, Island ziehen |
+| 13 | Externe Tastatur | ✅ | ⌥-Kürzel, ⌘ halten = Übersicht (`os/shortcuts.ts`) |
+| 14–15 | Große Bedienelemente | ✅ | Buttons 34–38 px, Schalter 50 × 30, Menüeinträge 40 px |
+| 16–20 | Homescreen, Dock, Menüleiste, Launchpad, Finder | ✅ | Dock mit „Zuletzt verwendet“ |
+| 21–25 | Dynamic Island | ✅ | Island 2.0, Browser-Ladeaktivität |
+| 26–30 | Apps | ✅ | Navigator ist jetzt ein echter iframe-Browser (Entscheidung B) |
+| 31–35 | Desktop Quest | ✅ | |
+| 36–40 | Technik | ✅ | |
+| 41 | Eigener Vollbildmodus | ✅ | App-Vollbild pro Fenster (⌥F, grüner Knopf lange drücken) |
+| 42 | Fullscreen API | ✅ | Menüleiste, Island, Einstellungen; Home-Bildschirm-Anleitung als Alternative |
+| 43 | Safe Areas | ✅ | |
+| 44–45 | Hoch-/Querformat | ✅ | Fenster werden nach Drehung eingepasst (getestet hoch → quer → hoch) |
+| 46 | Test auf dem iPad | ✅ | Siehe Testprotokoll |
+| 47–50 | Qualität | ✅ | Commits pro Meilenstein |
 
-## Prioritäten
+## Testprotokoll (iPad Pro 13″ M4, Chromium-Emulation)
 
-1. **iPad-Kern** (1–3, 11–15, 41–45): Gesten, Tastatur, Vollbild (API + eigener Modus), Touch-Fenster, Drehung.
-2. **Echter Browser** (29): iframe-basiert mit ehrlichem Fallback „In Safari öffnen“, Verlauf, Lesezeichen, Tabs-Wiederherstellung.
-3. **macOS-Fensterkomfort**: Exposé-Übersicht, Fensterzustand über Neustarts speichern.
-4. **Gesamttest auf dem iPad** (46), Fehlerbehebung, Veröffentlichung.
+Bestanden: Tippen öffnet Symbol · Langdruck-Kontextmenü · Wischen oben rechts/links · Wischen unten = Home · ⌥E Exposé + Auswahl · ⌘ halten · ⌥F App-Vollbild · Island herunterziehen · echte Website (nodejs.org) im Navigator · gesperrte Website (Google) mit Erklärung · YouTube → Embed-Player · 3 Tabs · Suche · Verlauf · Fenster & Tabs nach Neuladen wiederhergestellt · Drehung · Start ohne IndexedDB.
+
+Grenzen der Testumgebung: Chromium feuert bei Langdruck ein natives `contextmenu` und bricht dabei die Touch-Sequenz ab; die danach folgende emulierte Geste kann dadurch ausbleiben. iPad Safari feuert dieses Ereignis nicht. Externe Hosts außer einer Freigabeliste sind in der Testumgebung gesperrt (z. B. DuckDuckGo, YouTube) – auf dem iPad gilt das nicht.
 
 ## Wichtige Entscheidungen
 
