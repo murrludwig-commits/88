@@ -11,7 +11,7 @@ import { formatBytes } from '../../os/utils';
 
 const MAX_IMPORT = 6 * 1024 * 1024;
 
-export default function Photos(_: WindowProps) {
+export default function Photos({ params }: WindowProps) {
   const nodes = useFs((f) => f.nodes);
   const setSettings = useSettings((s) => s.set);
   const [open, setOpen] = useState<number | null>(null);
@@ -29,6 +29,14 @@ export default function Photos(_: WindowProps) {
     [nodes, filter],
   );
   const current = open !== null ? photos[open] : undefined;
+
+  // opened with a file (drag & drop, Finder): show that photo
+  useEffect(() => {
+    if (typeof params?.fileId !== 'string') return;
+    const i = photos.findIndex((p) => p.id === params.fileId);
+    if (i >= 0) setOpen(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   useEffect(() => {
     if (!slideshow || open === null || photos.length < 2) return;

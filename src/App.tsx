@@ -6,6 +6,7 @@ import { useApplyTheme } from './os/hooks';
 import { Wallpaper } from './shell/Wallpaper';
 import { Desktop } from './shell/Desktop';
 import { WindowLayer } from './shell/WindowLayer';
+import { StageStrip } from './shell/StageStrip';
 import { MenuBar } from './shell/MenuBar';
 import { Dock } from './shell/Dock';
 import { Launchpad } from './shell/Launchpad';
@@ -60,6 +61,7 @@ export default function App() {
             <div className="os-screen">
               <Desktop />
               <WidgetLayer />
+              <StageStrip />
               <WindowLayer />
               <Dock />
               <MenuBar />

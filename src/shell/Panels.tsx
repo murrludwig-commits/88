@@ -1,3 +1,5 @@
+import { useStages } from '../stores/stages';
+import { LayoutPanelLeft } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bluetooth, Moon, Sun, Wifi, BellOff, Image as ImageIcon, Settings, Volume2, SunMedium, Play, Pause, SkipForward, SkipBack, X, Music2, Lock } from 'lucide-react';
@@ -141,6 +143,7 @@ export function ControlCenter() {
             </div>
           </div>
 
+          <StageToggle />
           <div className="card mt-2 p-2.5">
             <div className="mb-1.5 text-[12px] font-semibold">Anzeige</div>
             <div className="flex items-center gap-2">
@@ -409,5 +412,27 @@ export function AboutDialog() {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+function StageToggle() {
+  const on = useStages((s) => s.enabled);
+  return (
+    <button
+      className="card mt-2 flex w-full items-center gap-3 p-2.5 text-left hover:bg-[var(--hover)]"
+      aria-pressed={on}
+      onClick={() => {
+        useStages.getState().setEnabled(!on);
+        islandPush({ kind: 'system', icon: '🗂️', title: on ? 'Fenstergruppen aus' : 'Fenstergruppen an', body: on ? undefined : 'Neue Apps starten eine eigene Gruppe' });
+      }}
+    >
+      <span className={`flex h-7 w-7 items-center justify-center rounded-full ${on ? 'bg-[var(--accent)] text-white' : 'bg-[var(--input-bg)]'}`}>
+        <LayoutPanelLeft size={14} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[12px] font-semibold">Fenstergruppen</span>
+        <span className="muted block text-[11px]">{on ? 'An – Gruppen links antippen' : 'Aus'}</span>
+      </span>
+    </button>
   );
 }

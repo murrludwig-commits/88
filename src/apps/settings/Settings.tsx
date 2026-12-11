@@ -30,6 +30,7 @@ import { toggleBrowserFullscreen, useBrowserFullscreen, isStandalone } from '../
 import { SHORTCUTS, EXTRA_SHORTCUTS } from '../../os/shortcuts';
 import { useViewport, safeArea } from '../../os/hooks';
 import { Mic } from 'lucide-react';
+import { useStages } from '../../stores/stages';
 import { useAssistant, usePrefs } from '../../stores/assistant';
 import { saveApiKey, hasStoredApiKey, forgetApiKey, loadApiKey, maskKey } from '../../os/secret';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
@@ -587,6 +588,17 @@ function IPadPane() {
           <span className="muted text-[12px]">pro Fenster</span>
         </Row>
       </Group>
+      <Group title="Multitasking">
+        <Row label="Fenstergruppen" hint="Wie Stage Manager: Neue Apps starten eine eigene Gruppe, wartende Gruppen stehen links – antippen zum Wechseln, lange drücken zum Zusammenführen. ⌥G">
+          <StagesSwitch />
+        </Row>
+        <Row label="Dateien ziehen" hint="Datei im Finder oder auf dem Schreibtisch kurz halten und ziehen – auf ein App-Fenster, ein Dock-Symbol, einen Ordner oder den Papierkorb">
+          <span className="muted text-[12px]">mit dem Finger</span>
+        </Row>
+        <Row label="Apple Pencil" hint="In Zeichnen: Druckstärke, Neigung beim Textmarker, „Nur Stift“ ignoriert den Handballen">
+          <span className="muted text-[12px]">automatisch</span>
+        </Row>
+      </Group>
       <Group title="Bildschirm">
         <Row label="Ausrichtung">
           <span className="muted text-[12px]">{portrait ? 'Hochformat' : 'Querformat'} · {vp.w} × {vp.h} pt</span>
@@ -864,6 +876,12 @@ function AssistantPane() {
             <button className={prefs.thorough ? 'on' : ''} onClick={() => prefs.set({ thorough: true })}>Gründlich</button>
           </div>
         </Row>
+        <Row
+          label="Internetsuche"
+          hint={backend === 'api' ? 'Aurora sucht bei aktuellen Fragen im Web (Anthropic-Websuche, kostet etwa 1 Cent pro Suche)' : 'Nur selbst gehostet mit eigenem API-Schlüssel – in Claude kann die Seite nicht ins Internet'}
+        >
+          <Switch label="Internetsuche" on={prefs.webSearch && backend === 'api'} onChange={(v) => backend === 'api' && prefs.set({ webSearch: v })} />
+        </Row>
         <Row label="Antworten vorlesen">
           <Switch label="Antworten vorlesen" on={prefs.speakReplies} onChange={(v) => prefs.set({ speakReplies: v })} />
         </Row>
@@ -898,4 +916,9 @@ function AssistantPane() {
       </Group>
     </>
   );
+}
+
+function StagesSwitch() {
+  const on = useStages((s) => s.enabled);
+  return <Switch label="Fenstergruppen" on={on} onChange={(v) => useStages.getState().setEnabled(v)} />;
 }

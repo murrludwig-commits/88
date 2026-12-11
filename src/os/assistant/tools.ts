@@ -17,6 +17,13 @@ import { useGame, highscore } from '../../stores/game';
 import { FOCUS_LABELS } from '../../stores/notifications';
 import type { FocusMode } from '../events';
 import { pad, toDateKey } from '../utils';
+import { gameBridge } from '../activitySources';
+import { useUI } from '../../stores/ui';
+import { snapRect } from '../../shell/Window';
+import { noteTitle } from '../../stores/notes';
+import { resolvePlace, useWeather, describeCode } from '../../stores/weather';
+import { findContact, fullName, upcomingBirthdays } from '../../stores/contacts';
+import { useMessages } from '../../stores/messages';
 
 export interface OsTool {
   name: string;
@@ -93,6 +100,25 @@ export const OS_TOOLS: OsTool[] = [
       return `${APPS[id].name} geöffnet`;
     },
     label: (i) => `${(() => { try { return APPS[findApp(i.app)].name; } catch { return str(i.app); } })()} geöffnet`,
+  },
+  {
+    name: 'get_weather',
+    description: 'Wettervorhersage für einen Ort (leer = Standardort): aktuelle Temperatur, Wetterlage und die nächsten Tage. Liefert demo=true, wenn keine echten Daten erreichbar sind – sag das dann dazu.',
+    input_schema: { type: 'object', properties: { place: { type: 'string', description: 'Stadt, z. B. "Hamburg"' }, open: { type: 'boolean', description: 'true = Wetter-App öffnen' } }, additionalProperties: false },
+    execute: async (i) => {
+      const w = useWeather.getState();
+      const place = await resolvePlace(str(i.place, 80));
+      if (!w.places.some((p) => p.id === place.id)) w.addPlace(place);
+      const f = await useWeather.getState().load(place.id);
+      if (i.open === true) openApp('weather', { placeId: place.id });
+      return {
+        ort: `${place.name}${place.region ? `, ${place.region}` : ''}`,
+        demo: f.demo,
+        jetzt: `${f.current.temp} °C, ${describeCode(f.current.code, f.current.isDay).label}, gefühlt ${f.current.feels} °C, Wind ${f.current.wind} km/h`,
+        tage: f.daily.slice(0, 4).map((d) => `${d.date}: ${describeCode(d.code).label}, ${d.min} bis ${d.max} °C, Regenrisiko ${d.rain} %`),
+      };
+    },
+    label: (i) => `Wetter ${str(i.place, 30)}`.trim(),
   },
   {
     name: 'start_timer',
@@ -260,6 +286,175 @@ export const OS_TOOLS: OsTool[] = [
       return hits.length ? hits.map((n) => pathOf(nodes, n.id).map((p) => p.name).join(' / ')) : 'Keine Treffer';
     },
     label: (i) => `Suche „${str(i.query, 30)}“`,
+  },
+  {
+    name: 'read_note',
+    description: 'Sucht Notizen nach Stichwort (leer = neueste) und liefert Titel und Text, z. B. zum Vorlesen. Höchstens 3 Treffer.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
+    execute: (i) => {
+      const q = str(i.query, 80).toLowerCase();
+      const hits = [...useNotes.getState().notes]
+        .sort((a, b) => b.updated - a.updated)
+        .filter((n) => !q || n.body.toLowerCase().includes(q))
+        .slice(0, 3);
+      return hits.length ? hits.map((n) => ({ titel: noteTitle(n), text: n.body.slice(0, 1500) })) : 'Keine passende Notiz';
+    },
+    label: (i) => `Notiz gelesen${str(i.query, 30) ? ` „${str(i.query, 30)}“` : ''}`,
+  },
+  {
+    name: 'update_event',
+    description: 'Verschiebt, ändert oder löscht einen vorhandenen Termin. Der Termin wird über einen Teil seines Titels gefunden (bei mehreren der nächste ab heute).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title_query: { type: 'string', description: 'Teil des Termintitels' },
+        delete: { type: 'boolean', description: 'true = Termin löschen' },
+        date: { type: 'string', description: 'neues Datum YYYY-MM-DD' },
+        start: { type: 'string', description: 'neue Startzeit HH:MM' },
+        end: { type: 'string', description: 'neue Endzeit HH:MM' },
+        title: { type: 'string', description: 'neuer Titel' },
+      },
+      required: ['title_query'],
+      additionalProperties: false,
+    },
+    execute: (i) => {
+      const q = str(i.title_query, 80).toLowerCase();
+      const today = toDateKey(new Date());
+      const cal = useCalendar.getState();
+      const matches = cal.events.filter((e) => e.title.toLowerCase().includes(q)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      const ev = matches.find((e) => e.date >= today) ?? matches[matches.length - 1];
+      if (!ev) throw new Error(`Kein Termin mit „${q}“ gefunden`);
+      if (i.delete === true) {
+        cal.remove(ev.id);
+        return `Termin „${ev.title}“ am ${ev.date} gelöscht`;
+      }
+      const date = i.date ? str(i.date, 10) : ev.date;
+      const start = i.start ? str(i.start, 5) : ev.start;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start)) throw new Error('Datum YYYY-MM-DD und Zeit HH:MM nötig');
+      let end = i.end ? str(i.end, 5) : ev.end;
+      if (i.start && !i.end && !ev.allDay) {
+        // keep the duration
+        const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+        const dur = Math.max(15, toMin(ev.end) - toMin(ev.start));
+        const e = Math.min(23 * 60 + 59, toMin(start) + dur);
+        end = `${pad(Math.floor(e / 60))}:${pad(e % 60)}`;
+      }
+      cal.save({ ...ev, title: str(i.title, 120) || ev.title, date, start, end, allDay: i.start ? false : ev.allDay });
+      return `Termin „${str(i.title, 120) || ev.title}“ jetzt am ${date}${i.start || !ev.allDay ? ` um ${start}` : ''}`;
+    },
+    label: (i) => (i.delete === true ? `Termin gelöscht` : `Termin „${str(i.title_query, 30)}“ geändert`),
+  },
+  {
+    name: 'complete_reminder',
+    description: 'Hakt eine offene Erinnerung ab (gefunden über einen Teil des Titels).',
+    input_schema: { type: 'object', properties: { title_query: { type: 'string' } }, required: ['title_query'], additionalProperties: false },
+    execute: (i) => {
+      const q = str(i.title_query, 80).toLowerCase();
+      const r = useReminders.getState().items.find((x) => !x.done && x.title.toLowerCase().includes(q));
+      if (!r) throw new Error(`Keine offene Erinnerung mit „${q}“`);
+      useReminders.getState().toggle(r.id);
+      return `„${r.title}“ erledigt`;
+    },
+    label: (i) => `Erledigt: ${str(i.title_query, 30)}`,
+  },
+  {
+    name: 'arrange_windows',
+    description: 'Ordnet Fenster an: side_by_side (die zwei vordersten Fenster nebeneinander), maximize (vorderstes Fenster groß), minimize_all (alles ausblenden), expose (Fensterübersicht), close_all (alle Fenster schließen).',
+    input_schema: { type: 'object', properties: { layout: { type: 'string', enum: ['side_by_side', 'maximize', 'minimize_all', 'expose', 'close_all'] } }, required: ['layout'], additionalProperties: false },
+    execute: (i) => {
+      const wm = useWindows.getState();
+      const visible = wm.windows.filter((w) => !w.minimized).sort((a, b) => b.z - a.z);
+      const reserve = useSettings.getState().dockSize + 22;
+      switch (str(i.layout, 20)) {
+        case 'side_by_side':
+          if (visible.length < 2) throw new Error('Dafür müssen zwei Fenster offen sein');
+          wm.update(visible[0].id, { ...snapRect('left', reserve), maximized: false, fullscreen: false });
+          wm.update(visible[1].id, { ...snapRect('right', reserve), maximized: false, fullscreen: false });
+          return `${APPS[visible[0].appId].name} links, ${APPS[visible[1].appId].name} rechts`;
+        case 'maximize':
+          if (!visible[0]) throw new Error('Kein Fenster offen');
+          if (!visible[0].maximized) wm.toggleMaximize(visible[0].id);
+          return `${APPS[visible[0].appId].name} maximiert`;
+        case 'minimize_all':
+          wm.minimizeAll();
+          return 'Alle Fenster ausgeblendet';
+        case 'expose':
+          useUI.getState().set({ exposeOpen: true });
+          return 'Fensterübersicht geöffnet';
+        case 'close_all':
+          [...wm.windows].forEach((w) => wm.close(w.id));
+          return 'Alle Fenster geschlossen';
+        default:
+          throw new Error('Unbekanntes Layout');
+      }
+    },
+    label: (i) => ({ side_by_side: 'Nebeneinander', maximize: 'Maximiert', minimize_all: 'Alles ausgeblendet', expose: 'Exposé', close_all: 'Fenster geschlossen' })[str(i.layout, 20)] ?? 'Fenster',
+  },
+  {
+    name: 'game',
+    description: 'Steuert das Spiel Desktop Quest: open (starten/öffnen), pause, resume (fortsetzen) oder status (Level, Punkte, Münzen, Leben, Highscore).',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['open', 'pause', 'resume', 'status'] } }, required: ['action'], additionalProperties: false },
+    execute: (i) => {
+      const g = gameBridge.info;
+      const best = highscore(useGame.getState().levels);
+      switch (str(i.action, 10)) {
+        case 'open':
+          openApp('quest');
+          return 'Desktop Quest geöffnet';
+        case 'pause':
+          if (!g) throw new Error('Desktop Quest läuft gerade nicht');
+          gameBridge.pause?.();
+          return 'Spiel pausiert';
+        case 'resume':
+          if (!g) throw new Error('Kein laufendes Spiel zum Fortsetzen');
+          openApp('quest');
+          setTimeout(() => gameBridge.resume?.(), 60);
+          return 'Spiel geht weiter';
+        default:
+          return g ? { level: g.level, levelname: g.levelName, punkte: g.score, muenzen: `${g.coins}/${g.totalCoins}`, leben: g.lives, pausiert: g.paused, highscore: best } : { laeuft: false, highscore: best, geschaffte_level: Object.values(useGame.getState().levels).filter((l) => l.completed).length };
+      }
+    },
+    label: (i) => ({ open: 'Desktop Quest', pause: 'Spiel pausiert', resume: 'Spiel fortgesetzt', status: 'Spielstand' })[str(i.action, 10)] ?? 'Spiel',
+  },  {
+    name: 'find_contact',
+    description: 'Sucht einen Kontakt (Name oder Firma) und liefert Telefon, E-Mail, Adresse, Geburtstag. Mit query leer: anstehende Geburtstage der nächsten 30 Tage.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
+    execute: (i) => {
+      const q = str(i.query, 80);
+      if (!q) return upcomingBirthdays(30).map((b) => `${fullName(b.contact)}: in ${b.inDays} Tagen (${b.date.toLocaleDateString('de-DE')})`);
+      const c = findContact(q);
+      if (!c) throw new Error(`Kein Kontakt „${q}“`);
+      return { name: fullName(c), firma: c.company, telefon: c.phone, email: c.email, adresse: c.address, geburtstag: c.birthday };
+    },
+    label: (i) => `Kontakt ${str(i.query, 30)}`.trim(),
+  },
+  {
+    name: 'send_message',
+    description: 'Schreibt eine Nachricht an einen Kontakt in die Nachrichten-App. Aurora OS versendet nichts echt: die Nachricht wird lokal gespeichert, und die Person kann sie per Tipp an die SMS- oder Mail-App des iPads übergeben. Sag das so.',
+    input_schema: { type: 'object', properties: { contact: { type: 'string' }, text: { type: 'string' } }, required: ['contact', 'text'], additionalProperties: false },
+    execute: (i) => {
+      const c = findContact(str(i.contact, 80));
+      if (!c) throw new Error(`Kein Kontakt „${str(i.contact, 80)}“`);
+      const text = str(i.text, 2000);
+      if (!text) throw new Error('Nachricht ist leer');
+      useMessages.getState().post(c.id, { from: 'me', text });
+      openApp('messages', { contactId: c.id });
+      return `Nachricht an ${fullName(c)} vorbereitet (lokal, noch nicht per SMS gesendet)`;
+    },
+    label: (i) => `Nachricht an ${str(i.contact, 30)}`,
+  },
+  {
+    name: 'show_map',
+    description: 'Öffnet die Karten-App und sucht einen Ort oder eine Adresse (auch die Adresse eines Kontakts, wenn ein Kontaktname angegeben ist).',
+    input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false },
+    execute: (i) => {
+      const q = str(i.place, 120);
+      if (!q) throw new Error('Ort fehlt');
+      const c = findContact(q);
+      openApp('maps', { query: c?.address || q });
+      return `Karte zeigt ${c?.address ? `die Adresse von ${fullName(c)}` : q}`;
+    },
+    label: (i) => `Karte: ${str(i.place, 30)}`,
   },
 ];
 

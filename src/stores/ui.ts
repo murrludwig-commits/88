@@ -43,7 +43,9 @@ export const useUI = create<UIState>()((set) => ({
   shortcutsOpen: false,
   setPhase: (phase) => set({ phase }),
   set: (patch) => set(patch),
-  openContextMenu: (x, y, items) => set({ contextMenu: { x, y, items } }),
+  // events without a position (keyboard, assistive tech) open the menu in the middle of the screen
+  openContextMenu: (x, y, items) =>
+    set({ contextMenu: { x: Number.isFinite(x) ? x : window.innerWidth / 2, y: Number.isFinite(y) ? y : window.innerHeight / 2, items } }),
   closeAllOverlays: () =>
     set({ launchpadOpen: false, spotlightOpen: false, notificationCenterOpen: false, controlCenterOpen: false, contextMenu: null, exposeOpen: false }),
 }));

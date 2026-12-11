@@ -14,12 +14,13 @@ interface AssistantPrefs {
   speakReplies: boolean;
   rate: number;
   thorough: boolean;
+  webSearch: boolean;
 }
 export const usePrefs = create<AssistantPrefs & { set: (p: Partial<AssistantPrefs>) => void }>()(
-  persist((set) => ({ speakReplies: true, rate: 1, thorough: false, set: (p) => set(p) }), {
+  persist((set) => ({ speakReplies: true, rate: 1, thorough: false, webSearch: true, set: (p) => set(p) }), {
     name: 'aurora.assistant',
     storage: createJSONStorage(() => localStorage),
-    partialize: ({ speakReplies, rate, thorough }) => ({ speakReplies, rate, thorough }),
+    partialize: ({ speakReplies, rate, thorough, webSearch }) => ({ speakReplies, rate, thorough, webSearch }),
   }),
 );
 
@@ -117,6 +118,7 @@ export const useAssistant = create<AssistantState>()((set, get) => ({
         const answer = await ask(backend, turns, {
           signal: c.signal,
           thorough: prefs.thorough,
+          webSearch: prefs.webSearch,
           onText: (t) => {
             if (ctl === c) set({ phase: 'answering', answer: t });
           },

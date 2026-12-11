@@ -61,3 +61,40 @@ Testprotokoll KI (29/29 bestanden):
 - Dunkelmodus per Sprache, ⌥A, „Aurora fragen“, Schließen per Tippen daneben
 - Einstellungsseite
 - Selbst-Hosting gegen eine nachgebildete API: Notiz wirklich angelegt; Werkzeug-Ergebnis zurückgeschickt; Anfrage mit Modell, Fallbacks, Effort und Caching geprüft; Schlüssel nicht im Klartext gespeichert
+
+**H – Neue Apps und ihre Datenquellen.**
+- *Wetter* nutzt Open-Meteo: kostenlos, ohne Konto und API-Schlüssel, übertragen werden nur die Koordinaten. Die Ortssuche läuft über Open-Meteo-Geocoding.
+- *Karten* zeigt OpenStreetMap-Kacheln über Leaflet (BSD-2). Gesucht wird über Nominatim, aber nur auf ausdrückliche Suche, wie es dessen Nutzungsrichtlinie verlangt.
+- Ohne Internet (z. B. in der claude.ai-Ansicht) zeigt Wetter deutlich gekennzeichnete Demo-Daten, Karten zeigt einen Hinweis.
+- *Nachrichten* versendet nichts selbst, denn eine Web-App kann keine SMS schicken. Nachrichten an Kontakte bleiben lokal und lassen sich per `sms:`/`mailto:` an die Nachrichten- oder Mail-App des iPads übergeben. Der Chat mit Aurora ist echt.
+- *Kontakte* bleiben nur auf dem Gerät.
+
+**I – Dateien mit dem Finger ziehen.** Datei kurz halten, dann ziehen. Ein Ziehen ohne Halten bleibt normales Scrollen, Halten ohne Bewegen öffnet weiterhin das Kontextmenü.
+- Die Haltezeit wird an den Zeitstempeln der Touch-Ereignisse gemessen, nicht mit einem Timer. Auf einer beschäftigten Seite liefert der Browser Bewegungen sonst vor dem Timer aus.
+- Mögliche Ziele: Ordner, Papierkorb, Schreibtisch, App-Fenster und Dock-Symbole. Die App entscheidet, was passiert: Notizen fügt Text ein, Fotos und Zeichnen öffnen Bilder, TextEdit öffnet Text, Nachrichten hängt die Datei an.
+
+**J – Fenstergruppen.** Die Gruppen sind wie bei Stage Manager aufgebaut, aber auf der vorhandenen Fensterverwaltung: Wartende Gruppen sind minimierte Fenster.
+- Eine neu geöffnete App bildet eine eigene Gruppe.
+- Wird ein Fenster über Dock, Exposé oder Aurora zurückgeholt, wechselt die Ansicht zu seiner Gruppe.
+
+**K – Apple Pencil.**
+- Strichstärke: Der Druck bestimmt sie über eine weiche Kurve; beim Textmarker verbreitert zusätzlich die Neigung (`altitudeAngle`) den Strich.
+- Genauigkeit und Glätte: `getCoalescedEvents` liefert alle Messpunkte des Stifts, die Striche werden mit quadratischen Kurven geglättet.
+- Handballenerkennung: Während der Stift zeichnet, werden andere Berührungen ignoriert. Nach dem ersten Stiftstrich schaltet sich „Nur Stift“ ein und lässt sich jederzeit wieder ausschalten.
+
+**L – Fehlerbehebung beim Langdruck.** Nach einem langen Drücken unterdrückte das System den nächsten Klick, damit nicht zusätzlich etwas geöffnet wird. Folgte kein Klick, etwa weil der Finger gezogen wurde, blieb die Sperre bestehen und schluckte den nächsten Tipp an anderer Stelle. Jetzt beginnt jede Berührung mit aufgehobener Sperre.
+
+**M – Internetsuche für Aurora.** Selbst gehostet mit eigenem Schlüssel nutzt Aurora die Websuche der Anthropic-API (`web_search_20260318`, höchstens 3 Suchen pro Frage, etwa 1 Cent pro Suche, abschaltbar). Pausiert der Server eine lange Suche (`pause_turn`), wird sie automatisch fortgesetzt. In der claude.ai-Ansicht darf die Seite nicht ins Internet; Aurora sagt dann ehrlich, dass ihr Wissen veraltet sein kann.
+
+**N – Hosting auf GitHub Pages.** Ein GitHub-Actions-Workflow baut die App bei jedem Push auf `main` und veröffentlicht sie. Einmalig muss im Repository „Settings → Pages → Source: GitHub Actions“ gewählt werden.
+
+Testprotokoll Runde 3 (iPad Pro 13″ M4, Chromium-Emulation): 24/24 Prüfungen, dreimal hintereinander.
+- *Wetter:* echte Daten aus der nachgebildeten Open-Meteo-API, Ort suchen und hinzufügen.
+- *Kontakte:* anlegen und speichern.
+- *Nachrichten:* lokal speichern und SMS-Übergabe anbieten. Aurora im Chat holt echte Wetterdaten und bereitet eine Nachricht an einen Kontakt vor.
+- *Karten:* Kacheln, Suche, Ort sichern, Zoomen per Tipp.
+- *Finger-Ziehen:* Finder-Datei auf das Notizen-Fenster, mit hervorgehobenem Ziel und ohne Kontextmenü dazwischen.
+- *Fenstergruppen:* neue Gruppe, Wechseln, Zusammenführen. Aurora stellt Fenster nebeneinander.
+- *Apple Pencil:* fester Druck ergibt etwa die dreifache Linienstärke, „Nur Stift“ schaltet sich ein, der Handballen zeichnet nicht.
+
+Dazu kamen 6/6 Prüfungen zur Internetsuche. Die älteren Reihen (Aurora 25/25, iPad-Gesten, Browser, Drehen) liefen ohne Fehler.

@@ -1,3 +1,4 @@
+import { useStages } from '../stores/stages';
 import { Component, Suspense, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronLeft, Minimize2 } from 'lucide-react';
@@ -72,6 +73,9 @@ function TrafficLights({ win, focused }: { win: WindowState; focused: boolean })
       { label: 'Links anordnen', onClick: () => update(win.id, { ...snapRect('left', dockReserve), maximized: false, fullscreen: false }) },
       { label: 'Rechts anordnen', onClick: () => update(win.id, { ...snapRect('right', dockReserve), maximized: false, fullscreen: false }) },
       { label: win.maximized ? 'Verkleinern' : 'Maximieren', onClick: () => toggleMaximize(win.id) },
+      ...(useStages.getState().enabled
+        ? [{ separator: true as const }, { label: 'Aus der Fenstergruppe lösen', onClick: () => useStages.getState().detach(win.id) }]
+        : []),
     ]);
   };
   // Small macOS dots, but each one sits in a 28 px touch target
@@ -293,6 +297,8 @@ export const Window = memo(function Window({ win, expose }: { win: WindowState; 
     <motion.div
       role="dialog"
       aria-label={win.title}
+      data-window-app={win.appId}
+      data-window-id={win.id}
       className="absolute flex flex-col"
       style={{
         left: frame.x,

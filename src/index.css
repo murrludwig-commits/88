@@ -402,3 +402,10 @@ button {
   bottom: env(safe-area-inset-bottom, 0px);
   left: env(safe-area-inset-left, 0px);
 }
+
+/* finger drag & drop: highlighted drop target */
+.aurora-drop-hover {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: -3px;
+  border-radius: 12px;
+}

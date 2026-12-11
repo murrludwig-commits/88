@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Brush, Eraser, Highlighter, Undo2, Redo2, Trash2, Save, FilePlus } from 'lucide-react';
+import { Brush, Eraser, Highlighter, Undo2, Redo2, Trash2, Save, FilePlus, PenLine } from 'lucide-react';
 import type { WindowProps } from '../../os/types';
 import { useWindowCtx } from '../../shell/Window';
 import { useFs, imageSrc, PICTURES } from '../../stores/fs';
@@ -68,8 +68,27 @@ export default function Draw({ params }: WindowProps) {
     return { x: (e.clientX - r.left - ox) / scale, y: (e.clientY - r.top - oy) / scale, pressure: (e as PointerEvent).pressure || 0.5 };
   };
 
+  /*
+   * Apple Pencil: pressure (and tilt for the marker) shape the line; coalesced events give the full
+   * 240 Hz Pencil sampling; strokes are smoothed with quadratic curves.
+   * Palm rejection: while the Pencil draws, other touches are ignored, and once a Pencil has been
+   * used "Nur Stift" turns on so a resting hand never draws (fingers still work for the toolbar).
+   */
+  const penDown = useRef(false);
+  const [penOnly, setPenOnly] = useState(() => localStorage.getItem('aurora.draw.penOnly') === '1');
+  const setPen = (v: boolean) => {
+    setPenOnly(v);
+    localStorage.setItem('aurora.draw.penOnly', v ? '1' : '0');
+  };
+
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    const isPen = e.pointerType === 'pen';
+    if (!isPen && (penDown.current || (penOnly && e.pointerType === 'touch'))) return; // palm / finger while drawing with the Pencil
+    if (isPen) {
+      penDown.current = true;
+      if (!penOnly) setPen(true);
+    }
     const el = e.currentTarget as HTMLCanvasElement;
     el.setPointerCapture(e.pointerId);
     snapshot();
@@ -80,26 +99,50 @@ export default function Draw({ params }: WindowProps) {
     c.globalAlpha = tool === 'marker' ? 0.35 : 1;
     c.strokeStyle = tool === 'eraser' ? '#ffffff' : color;
     const base = tool === 'marker' ? size * 2.5 : tool === 'eraser' ? size * 3 : size;
+    const widthFor = (ev: PointerEvent | React.PointerEvent, pressure: number) => {
+      if (!isPen) return base;
+      // gentle pressure curve: light touch thin, firm press up to ~1.8×
+      const pw = base * (0.25 + 1.55 * Math.pow(Math.min(1, Math.max(0.05, pressure)), 0.8));
+      // marker: a tilted Pencil draws broader, like a highlighter's edge
+      const alt = (ev as PointerEvent & { altitudeAngle?: number }).altitudeAngle;
+      return tool === 'marker' && alt !== undefined ? pw * (1 + (1 - alt / (Math.PI / 2)) * 1.2) : pw;
+    };
     let last = point(e);
-    // dot for a single click
+    let mid = last;
+    let lastW = widthFor(e, last.pressure);
+    // dot for a single tap
     c.beginPath();
-    c.lineWidth = base;
+    c.lineWidth = lastW;
     c.moveTo(last.x, last.y);
     c.lineTo(last.x + 0.01, last.y);
     c.stroke();
     const move = (ev: PointerEvent) => {
-      const p = point(ev);
-      c.beginPath();
-      c.lineWidth = e.pointerType === 'pen' ? base * (0.4 + p.pressure) : base;
-      c.moveTo(last.x, last.y);
-      c.lineTo(p.x, p.y);
-      c.stroke();
-      last = p;
+      if (ev.pointerId !== e.pointerId) return;
+      const samples = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [];
+      for (const sm of samples.length ? samples : [ev]) {
+        const p = point(sm);
+        const w = widthFor(sm, p.pressure);
+        const nextMid = { x: (last.x + p.x) / 2, y: (last.y + p.y) / 2, pressure: p.pressure };
+        c.beginPath();
+        c.lineWidth = lastW * 0.6 + w * 0.4; // smooth width changes
+        c.moveTo(mid.x, mid.y);
+        c.quadraticCurveTo(last.x, last.y, nextMid.x, nextMid.y);
+        c.stroke();
+        lastW = c.lineWidth;
+        mid = nextMid;
+        last = p;
+      }
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      c.beginPath();
+      c.moveTo(mid.x, mid.y);
+      c.lineTo(last.x, last.y);
+      c.stroke();
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      if (isPen) penDown.current = false;
       c.globalAlpha = 1;
       setDirty(true);
       force((v) => v + 1);
@@ -171,7 +214,7 @@ export default function Draw({ params }: WindowProps) {
             <button
               key={c}
               aria-label={`Farbe ${c}`}
-              className="h-5 w-5 rounded-full border border-black/15"
+              className="h-7 w-7 rounded-full border border-black/15"
               style={{ background: c, outline: color === c && tool !== 'eraser' ? `2px solid ${c === '#ffffff' ? '#8e8e93' : c}` : 'none', outlineOffset: 2 }}
               onClick={() => {
                 setColor(c);
@@ -184,6 +227,14 @@ export default function Draw({ params }: WindowProps) {
         <div className="mx-1 h-5 w-px bg-[var(--border)]" />
         <input aria-label="Pinselgröße" type="range" min={2} max={40} value={size} onChange={(e) => setSize(Number(e.target.value))} className="range w-[90px]" />
         <span className="muted w-6 text-[11px] tabular-nums">{size}</span>
+        <button
+          className={`btn !h-8 !px-2.5 text-[12px] ${penOnly ? '!bg-[var(--accent)] !text-white' : ''}`}
+          aria-pressed={penOnly}
+          title="Nur der Apple Pencil zeichnet – Finger und Handballen werden ignoriert"
+          onClick={() => setPen(!penOnly)}
+        >
+          <PenLine size={14} /> Nur Stift
+        </button>
         <div className="ml-auto flex items-center gap-1">
           <button aria-label="Rückgängig" className="icon-btn" disabled={!undo.current.length} onClick={doUndo}>
             <Undo2 size={16} />

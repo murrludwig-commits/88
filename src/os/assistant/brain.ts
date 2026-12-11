@@ -19,6 +19,8 @@ export interface Turn {
 export interface AskOptions {
   signal: AbortSignal;
   thorough: boolean;
+  /** allow Anthropic's server-side web search (own API key only) */
+  webSearch: boolean;
   onText: (text: string) => void;
   onTool: (label: string, ok: boolean) => void;
 }
@@ -39,8 +41,12 @@ const RULES = `Du bist „Aurora“, die Sprachassistentin von Aurora OS, einem 
 - Für Aktionen in Aurora OS (Apps öffnen, Timer, Notizen, Erinnerungen, Termine, Musik, Einstellungen, Dateien) benutze die Werkzeuge, statt nur zu beschreiben, wie es geht. Bestätige danach knapp, was du getan hast.
 - Für Fragen nach Uhrzeit, Datum, Terminen oder dem Systemzustand nutze get_status.
 - Relative Angaben wie „morgen um drei“ rechnest du anhand des aktuellen Datums aus dem Kontext in konkrete Werte um.
-- Du hast keinen Internetzugang. Bei Wissensfragen antworte aus deinem Wissen und sag ehrlich, wenn du dir nicht sicher bist oder etwas aktuell sein müsste.
 - Aurora OS ist eine Simulation: Du kannst nichts außerhalb dieser Web-App steuern (kein echtes WLAN, keine echten Anrufe, keine echten Nachrichten).`;
+
+const NO_WEB = `
+- Du hast hier keinen Internetzugang. Bei Wissensfragen antworte aus deinem Wissen. Wenn etwas aktuell sein müsste (Nachrichten, Wetter, Preise, Ergebnisse), sag ehrlich, dass dein Wissen veraltet sein kann und die Internetsuche nur mit eigenem API-Schlüssel in der selbst gehosteten Version von Aurora OS verfügbar ist.`;
+const WEB = `
+- Du kannst mit web_search im Internet suchen. Nutze es für alles, was aktuell sein muss (Nachrichten, Wetter, Öffnungszeiten, Preise, Sportergebnisse, neue Ereignisse) oder wenn du unsicher bist. Fasse das Ergebnis in ein bis drei gesprochenen Sätzen zusammen und nenne die wichtigste Quelle beim Namen, ohne Links vorzulesen.`;
 
 function contextLine() {
   const now = new Date();
@@ -102,9 +108,10 @@ async function askArtifact(turns: Turn[], o: AskOptions): Promise<string> {
   const sample = await artifactSample();
   if (!sample) throw new AssistantError('none', 'Claude ist in dieser Ansicht nicht verfügbar.');
   const limits = await sample.limits().catch(() => ({}) as { tools?: { maxCount: number } });
-  const canTools = !!limits.tools && limits.tools.maxCount >= OS_TOOLS.length;
+  const canTools = !!limits.tools && limits.tools.maxCount > 0;
+  // the list is ordered by importance, so a smaller tool limit keeps the most useful ones
   const tools = canTools
-    ? OS_TOOLS.map((t) => ({
+    ? OS_TOOLS.slice(0, limits.tools!.maxCount).map((t) => ({
         name: t.name,
         description: t.description,
         inputSchema: t.input_schema,
@@ -114,7 +121,7 @@ async function askArtifact(turns: Turn[], o: AskOptions): Promise<string> {
   const conv = recent(turns);
   const last = conv[conv.length - 1];
   const input: Turn[] = [
-    { role: 'user', content: RULES + (canTools ? '' : '\n- In dieser Ansicht kannst du keine Aktionen ausführen; sag das ehrlich, wenn jemand eine Aktion möchte.') },
+    { role: 'user', content: RULES + NO_WEB + (canTools ? '' : '\n- In dieser Ansicht kannst du keine Aktionen ausführen; sag das ehrlich, wenn jemand eine Aktion möchte.') },
     ...conv.slice(0, -1),
     { role: 'user', content: `${contextLine()}\n${last.content}` },
   ];
@@ -170,7 +177,8 @@ async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
     role: t.role,
     content: i === conv.length - 1 ? `${contextLine()}\n${t.content}` : t.content,
   }));
-  const tools = OS_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema, eager_input_streaming: true }));
+  const tools: unknown[] = OS_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema, eager_input_streaming: true }));
+  if (o.webSearch) tools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: 3 });
 
   let shown = '';
   for (let round = 0; round < 6; round++) {
@@ -181,8 +189,8 @@ async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
       const stream = client.beta.messages.stream(
         {
           model: 'claude-opus-5-5',
-          max_tokens: 2048,
-          system: RULES,
+          max_tokens: 4096,
+          system: RULES + (o.webSearch ? WEB : NO_WEB),
           tools: tools as Params['tools'],
           messages,
           output_config: { effort: o.thorough ? 'medium' : 'low' },
@@ -212,7 +220,15 @@ async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
     }
     if (msg.stop_reason === 'refusal') throw new AssistantError('refused', SAMPLE_ERRORS.refused);
     if (roundText.trim()) shown = prefix + roundText;
+    for (const block of msg.content) {
+      if (block.type === 'server_tool_use' && block.name === 'web_search') {
+        const q = String((block.input as { query?: unknown })?.query ?? '').slice(0, 40);
+        o.onTool(`Websuche „${q}“`, true);
+      }
+    }
     messages.push({ role: 'assistant', content: msg.content } as Msg);
+    // a long server-side search can pause the turn: send it back unchanged so the server continues
+    if (msg.stop_reason === 'pause_turn') continue;
     if (msg.stop_reason !== 'tool_use') break;
     const results = [];
     for (const block of msg.content) {

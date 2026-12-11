@@ -1,3 +1,4 @@
+import { touchDragStart } from '../../os/dragdrop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, LayoutGrid, List, Search, FolderPlus, FilePlus, Monitor, FileText, Download, Image as ImageIcon, Music, HardDrive, Trash2, PanelRight, ArrowUpDown } from 'lucide-react';
 import type { WindowProps } from '../../os/types';
@@ -168,12 +169,15 @@ export default function Finder({ params }: WindowProps) {
 
   const dragProps = (n: FsNode) => ({
     draggable: !n.system,
+    // iPad: hold and move with a finger to drag into another app, a folder or the trash
+    onTouchStart: (e: React.TouchEvent) => !n.system && touchDragStart(e, n.id),
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData(DRAG_MIME, n.id);
       e.dataTransfer.effectAllowed = 'move';
     },
   });
   const dropProps = (targetId: string) => ({
+    'data-drop-folder': targetId,
     onDragOver: (e: React.DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
       e.preventDefault();

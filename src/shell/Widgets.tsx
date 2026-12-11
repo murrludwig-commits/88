@@ -14,6 +14,7 @@ import { BatteryGlyph, useBattery } from '../os/system';
 import { MONTHS, WEEKDAYS_SHORT, toDateKey, formatBytes } from '../os/utils';
 import { LEVEL_COUNT, ACHIEVEMENTS } from '../apps/quest/data';
 import { useUI } from '../stores/ui';
+import { useWeather, describeCode } from '../stores/weather';
 
 const bootTime = Date.now();
 
@@ -119,67 +120,59 @@ function CalendarWidget({ w }: { w: WidgetInstance }) {
   return <div className="flex h-full flex-col gap-3 p-4">{header}{grid}<div className="border-t border-[var(--border)] pt-2">{list}</div></div>;
 }
 
-/** Deterministic demo weather – no network requests. */
-function demoWeather(city: string, date: Date) {
-  let seed = [...(city + toDateKey(date))].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  const month = date.getMonth();
-  const baseTemp = [2, 3, 7, 12, 16, 20, 22, 21, 17, 12, 6, 3][month] + (city === 'Rom' ? 6 : city === 'Oslo' ? -5 : 0);
-  const conds = [
-    { icon: '☀️', label: 'Sonnig' },
-    { icon: '⛅️', label: 'Teilweise bewölkt' },
-    { icon: '☁️', label: 'Bewölkt' },
-    { icon: '🌧️', label: 'Regen' },
-    ...(baseTemp < 4 ? [{ icon: '🌨️', label: 'Schnee' }] : []),
-  ];
-  const cond = conds[Math.floor(rnd() * conds.length)];
-  const hour = date.getHours();
-  const temp = Math.round(baseTemp + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 4 + (rnd() - 0.5) * 3);
-  const hourly = Array.from({ length: 5 }).map((_, i) => ({
-    h: (hour + i + 1) % 24,
-    t: Math.round(baseTemp + Math.sin(((hour + i + 1 - 9) / 24) * Math.PI * 2) * 4 + (rnd() - 0.5) * 2),
-    icon: conds[Math.floor(rnd() * conds.length)].icon,
-  }));
-  return { temp, cond, hi: temp + 3, lo: temp - 5, hourly };
-}
-
+/** Weather from the shared weather store (Open-Meteo, demo fallback when offline). */
 function WeatherWidget({ w }: { w: WidgetInstance }) {
-  const now = useNow(60_000);
-  const city = w.options.city ?? 'Berlin';
-  const wx = demoWeather(city, now);
+  const places = useWeather((s) => s.places);
+  const place = places.find((p) => p.id === w.options.place) ?? places.find((p) => p.name === w.options.city) ?? places[0];
+  const f = useWeather((s) => s.forecasts[place.id]);
+  const live = useWeather((s) => s.liveData);
+  useEffect(() => {
+    void useWeather.getState().load(place.id);
+    const t = setInterval(() => void useWeather.getState().load(place.id), 15 * 60_000);
+    return () => clearInterval(t);
+  }, [place.id, live]);
+  const d = f && describeCode(f.current.code, f.current.isDay);
+  const next = f ? f.hourly.slice(1, 6) : [];
   return (
-    <div className="flex h-full flex-col justify-between p-3 text-white" style={{ background: 'linear-gradient(180deg,#3a7bd5 0%,#6aa9ff 100%)' }}>
+    <div className="flex h-full flex-col justify-between p-3 text-white" style={{ background: 'linear-gradient(180deg,#3a7bd5 0%,#6aa9ff 100%)' }} onDoubleClick={() => openApp('weather', { placeId: place.id })}>
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="text-[13px] font-semibold">{city}</div>
-          <div className="text-[40px] font-light leading-none">{wx.temp}°</div>
+        <div className="min-w-0">
+          <div className="truncate text-[13px] font-semibold">{place.name}</div>
+          <div className="text-[40px] font-light leading-none">{f ? `${f.current.temp}°` : '–'}</div>
         </div>
         <div className="text-right">
-          <span className="rounded bg-white/20 px-1.5 text-[9px] font-semibold uppercase">Demo</span>
-          {w.size === 'm' && (
+          {f?.demo && <span className="rounded bg-white/20 px-1.5 text-[9px] font-semibold uppercase">Demo</span>}
+          {w.size === 'm' && d && f && (
             <>
-              <div className="mt-1 text-[18px] leading-none">{wx.cond.icon}</div>
-              <div className="text-[11px] font-medium">{wx.cond.label} · H {wx.hi}° T {wx.lo}°</div>
+              <div className="mt-1 text-[18px] leading-none">{d.icon}</div>
+              <div className="text-[11px] font-medium">
+                {d.label} · H {f.daily[0].max}° T {f.daily[0].min}°
+              </div>
             </>
           )}
         </div>
       </div>
       {w.size === 'm' ? (
         <div className="flex justify-between text-center text-[11px]">
-          {wx.hourly.map((h) => (
-            <div key={h.h}>
-              <div className="opacity-80">{h.h} Uhr</div>
-              <div className="text-[16px]">{h.icon}</div>
-              <div className="font-semibold">{h.t}°</div>
+          {next.map((h) => (
+            <div key={h.time}>
+              <div className="opacity-80">{new Date(h.time).getHours()} Uhr</div>
+              <div className="text-[16px]">{describeCode(h.code).icon}</div>
+              <div className="font-semibold">{h.temp}°</div>
             </div>
           ))}
         </div>
       ) : (
-        <div>
-          <div className="text-[18px]">{wx.cond.icon}</div>
-          <div className="text-[12px] font-medium">{wx.cond.label}</div>
-          <div className="text-[11px] opacity-85">H: {wx.hi}° T: {wx.lo}°</div>
-        </div>
+        d &&
+        f && (
+          <div>
+            <div className="text-[18px]">{d.icon}</div>
+            <div className="text-[12px] font-medium">{d.label}</div>
+            <div className="text-[11px] opacity-85">
+              H: {f.daily[0].max}° T: {f.daily[0].min}°
+            </div>
+          </div>
+        )
       )}
     </div>
   );
@@ -425,11 +418,16 @@ function WidgetFrame({ w }: { w: WidgetInstance }) {
               </div>
             )}
             {w.type === 'weather' && (
-              <select className="input" value={w.options.city} onChange={(e) => update(w.id, { options: { ...w.options, city: e.target.value } })}>
-                {['Berlin', 'Hamburg', 'München', 'Wien', 'Zürich', 'Rom', 'Oslo'].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
+              <>
+                <select className="input" aria-label="Ort" value={w.options.place ?? ''} onChange={(e) => update(w.id, { options: { ...w.options, place: e.target.value } })}>
+                  {useWeather.getState().places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="muted mt-1 text-[11px]">Weitere Orte fügst du in der Wetter-App hinzu.</div>
+              </>
             )}
             <button className="btn btn-primary mt-2 w-full" onClick={() => setOptionsOpen(false)}>
               Fertig

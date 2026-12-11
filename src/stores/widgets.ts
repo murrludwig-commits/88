@@ -24,7 +24,7 @@ export const WIDGET_SIZES: Record<WidgetSize, { w: number; h: number }> = {
 export const WIDGET_CATALOG: { type: WidgetType; name: string; description: string; sizes: WidgetSize[] }[] = [
   { type: 'clock', name: 'Uhr', description: 'Analoge oder digitale Uhr', sizes: ['s', 'm'] },
   { type: 'calendar', name: 'Kalender', description: 'Heute & nächste Termine', sizes: ['s', 'm', 'l'] },
-  { type: 'weather', name: 'Wetter (Demo)', description: 'Simulierte Wetterdaten, offline', sizes: ['s', 'm'] },
+  { type: 'weather', name: 'Wetter', description: 'Vorhersage von Open-Meteo (offline: Demo)', sizes: ['s', 'm'] },
   { type: 'game', name: 'Desktop Quest', description: 'Spielstatistiken & Fortschritt', sizes: ['s', 'm'] },
   { type: 'notes', name: 'Notizen', description: 'Zuletzt bearbeitete Notiz', sizes: ['s', 'm', 'l'] },
   { type: 'system', name: 'Systemstatus', description: 'Akku, WLAN, Speicher, Fenster', sizes: ['s', 'm'] },

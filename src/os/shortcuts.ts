@@ -4,6 +4,7 @@ import { useWindows } from '../stores/windows';
 import { useIsland } from '../stores/island';
 import { lockScreen } from './actions';
 import { useAssistant } from '../stores/assistant';
+import { useStages } from '../stores/stages';
 
 /**
  * Keyboard shortcuts for an external iPad keyboard (Magic Keyboard / Smart Keyboard).
@@ -50,6 +51,7 @@ export const SHORTCUTS: Shortcut[] = [
       else (a.show(), a.startListening());
     },
   },
+  { keys: '⌥ G', label: 'Fenstergruppen an/aus', code: 'KeyG', run: () => useStages.getState().setEnabled(!useStages.getState().enabled) },
   { keys: '⌥ C', label: 'Kontrollzentrum', code: 'KeyC', run: () => ui().set({ controlCenterOpen: !ui().controlCenterOpen, notificationCenterOpen: false }) },
   { keys: '⌥ N', label: 'Mitteilungszentrale', code: 'KeyN', run: () => ui().set({ notificationCenterOpen: !ui().notificationCenterOpen, controlCenterOpen: false }) },
   { keys: '⌥ Q', label: 'Bildschirm sperren', code: 'KeyQ', run: () => lockScreen() },

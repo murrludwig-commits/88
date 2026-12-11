@@ -37,6 +37,9 @@ export function useIPadGestures(active: boolean) {
       const edge = onIsland(target) ? null : t.clientY < 28 ? 'top' : t.clientY > h - 26 ? 'bottom' : null;
       start = { x: t.clientX, y: t.clientY, edge };
       nativeContextMenu = false;
+      // only the click that belongs to a long press is swallowed: a new touch starts fresh
+      // (otherwise a long press that ended without a click would eat the next, unrelated tap)
+      suppressClick = false;
       clearTimeout(longTimer);
       if (!edge && !isEditable(target)) {
         longTimer = window.setTimeout(() => {

@@ -1,3 +1,4 @@
+import { dropTargetAt, deliverFile } from '../os/dragdrop';
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useSettings, isInstalled } from '../stores/settings';
@@ -111,6 +112,7 @@ export function Desktop() {
   return (
     <div
       className="absolute inset-0"
+      data-desktop-surface
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) setSelected(null);
       }}
@@ -217,6 +219,15 @@ function DesktopIcon(props: {
       el.removeEventListener('pointerup', up);
       if (moved) {
         const t = findTargets(ev.clientX, ev.clientY, el);
+        // dropped onto an app window, a dock icon or a Finder folder: hand the file over
+        el.style.pointerEvents = 'none';
+        const target = item.node && !t.key && !t.trash ? dropTargetAt(ev.clientX, ev.clientY) : null;
+        el.style.pointerEvents = '';
+        if (item.node && target && (target.type === 'app' || (target.type === 'folder' && target.folderId !== DESKTOP))) {
+          deliverFile(item.node.id, target);
+          setDrag(null);
+          return;
+        }
         props.onDrop(last, t.key && t.key !== item.key ? t.key : null, t.trash);
       } else if (touch && Date.now() - downAt < 500) {
         // iPad: a single tap opens (a long press opens the context menu instead)

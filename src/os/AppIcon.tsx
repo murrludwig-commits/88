@@ -128,6 +128,37 @@ function Glyph({ spec, size }: { spec: IconSpec; size: number }) {
         </g>
       </svg>
     );
+  if (g === 'messages')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <ellipse cx="50" cy="47" rx="32" ry="26" fill="#fff" />
+        <path d="M28 64 Q26 76 16 80 Q34 80 42 70Z" fill="#fff" />
+      </svg>
+    );
+  if (g === 'contacts')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <rect x="0" y="0" width="16" height="100" fill="#8b8b95" />
+        <circle cx="58" cy="40" r="15" fill="#fff" />
+        <path d="M30 80 Q32 58 58 58 Q84 58 86 80Z" fill="#fff" />
+      </svg>
+    );
+  if (g === 'maps')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M0 62 L100 30 V46 L0 78Z" fill="#fff" opacity=".9" />
+        <path d="M40 0 H54 L46 100 H32Z" fill="#ffd60a" />
+        <path d="M70 18 C60 18 54 26 54 34 C54 46 70 60 70 60 C70 60 86 46 86 34 C86 26 80 18 70 18Z" fill="#ff3b30" stroke="#fff" strokeWidth="3" />
+        <circle cx="70" cy="34" r="5" fill="#fff" />
+      </svg>
+    );
+  if (g === 'weather')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <circle cx="40" cy="40" r="17" fill="#ffd60a" />
+        <path d="M34 76 H74 A13 13 0 0 0 72 50 A18 18 0 0 0 38 56 A10 10 0 0 0 34 76Z" fill="#fff" />
+      </svg>
+    );
   const Icon = LUCIDE[g as keyof typeof LUCIDE] ?? FileText;
   return <Icon size={size * 0.56} color={spec.fg} strokeWidth={1.8} />;
 }

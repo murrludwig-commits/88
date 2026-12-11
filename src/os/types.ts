@@ -16,7 +16,11 @@ export type AppId =
   | 'clock'
   | 'reminders'
   | 'photos'
-  | 'draw';
+  | 'draw'
+  | 'messages'
+  | 'contacts'
+  | 'maps'
+  | 'weather';
 
 export type AppCategory = 'Produktivität' | 'Dienstprogramme' | 'Spiele' | 'System' | 'Internet' | 'Unterhaltung';
 

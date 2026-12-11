@@ -77,7 +77,7 @@ export interface SettingsState {
   reset: () => void;
 }
 
-export const DEFAULT_PINNED: AppId[] = ['finder', 'safari', 'notes', 'calendar', 'music', 'photos', 'signalpult', 'quest', 'settings'];
+export const DEFAULT_PINNED: AppId[] = ['finder', 'safari', 'messages', 'notes', 'calendar', 'music', 'photos', 'signalpult', 'quest', 'settings'];
 
 const defaults = {
   theme: 'auto' as ThemeMode,
@@ -131,7 +131,7 @@ export const useSettings = create<SettingsState>()(
     {
       name: STORAGE_KEYS.settings,
       storage: localStore,
-      version: 2,
+      version: 3,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;
         return { ...current, ...p, island: { ...DEFAULT_ISLAND, ...(p.island ?? {}), show: { ...DEFAULT_ISLAND.show, ...(p.island?.show ?? {}) }, colors: { ...DEFAULT_ISLAND.colors, ...(p.island?.colors ?? {}) }, notifications: { ...DEFAULT_ISLAND.notifications, ...(p.island?.notifications ?? {}) } } };
@@ -145,6 +145,14 @@ export const useSettings = create<SettingsState>()(
           const desk = s.desktopApps ?? [];
           s.desktopApps = desk.includes('signalpult') ? desk : [...desk, 'signalpult'];
           s.customWallpaperFileId = null;
+        }
+        // v2 → v3: Nachrichten joins the dock once (Kontakte, Karten, Wetter live in the Launchpad)
+        if (version < 3) {
+          const pinned = s.pinnedApps ?? DEFAULT_PINNED;
+          if (!pinned.includes('messages')) {
+            const at = pinned.indexOf('safari');
+            s.pinnedApps = at >= 0 ? [...pinned.slice(0, at + 1), 'messages', ...pinned.slice(at + 1)] : [...pinned, 'messages'];
+          }
         }
         return s as SettingsState;
       },
