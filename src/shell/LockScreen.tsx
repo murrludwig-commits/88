@@ -316,7 +316,7 @@ export function LockScreen() {
             </button>
           )}
           {/* hidden camera feed for Face ID – frames are only analysed in memory, never stored */}
-          <video ref={faceVideo} className="hidden" playsInline muted />
+          <video ref={faceVideo} className="pointer-events-none absolute left-0 top-0 h-2 w-2 opacity-0" playsInline muted aria-hidden />
           <div className="flex h-14 w-14 items-center justify-center rounded-full text-[28px] shadow-lg ring-2 ring-white/40" style={{ background: user.avatarColor }}>
             {user.avatar}
           </div>

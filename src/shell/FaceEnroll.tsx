@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { FaceIdGlyph } from './FaceIdGlyph';
 import { faceIdSupported, loadFaceModels, startCamera, stopCamera, sampleFace, averageDescriptor, saveFace } from '../os/faceid';
+import { faceStats } from '../os/faceid';
 import { useSettings } from '../stores/settings';
 import { notify } from '../stores/notifications';
 
@@ -20,6 +21,13 @@ export function FaceEnroll({ onClose }: { onClose: () => void }) {
   const [count, setCount] = useState(0);
   const [hint, setHint] = useState('');
   const [error, setError] = useState('');
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (phase !== 'loading') return;
+    setWaited(0);
+    const t = setInterval(() => setWaited((w) => w + 1), 1000);
+    return () => clearInterval(t);
+  }, [phase]);
 
   useEffect(
     () => () => {
@@ -120,9 +128,16 @@ export function FaceEnroll({ onClose }: { onClose: () => void }) {
 
         <div className="min-h-[44px] max-w-[340px] text-[14px] leading-snug text-white/75">
           {phase === 'intro' && 'Die Erkennung läuft vollständig auf diesem iPad. Gespeichert wird nur ein Zahlenmuster deines Gesichts – kein Foto.'}
-          {phase === 'loading' && 'Kamera und Erkennungsmodell werden gestartet …'}
+          {phase === 'loading' && (waited < 10 ? 'Kamera und Erkennungsmodell werden gestartet …' : `Das Erkennungsmodell (ca. 7 MB) lädt noch … ${waited} s – bei langsamem Internet kann das eine Minute dauern.`)}
           {phase === 'scanning' && (hint || `Aufnahme ${count} von ${SAMPLES}`)}
           {phase === 'success' && 'Face ID ist eingerichtet.'}
+          {phase === 'scanning' && (
+            <div className="mt-1 text-[11px] text-white/45" data-testid="face-stats">
+              {faceStats.frames - faceStats.darkFrames === 0 && faceStats.frames > 5
+                ? 'Die Kamera liefert noch kein Bild – Kamera-Erlaubnis in Safari prüfen („aA“ → Website-Einstellungen).'
+                : `Bilder geprüft: ${faceStats.frames} · Gesicht gefunden: ${faceStats.faces} · Rechenweg: ${faceStats.backend === 'cpu' ? 'Prozessor' : 'Grafik'}`}
+            </div>
+          )}
           {phase === 'error' && error}
         </div>
 
