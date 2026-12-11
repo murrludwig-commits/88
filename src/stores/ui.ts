@@ -19,6 +19,8 @@ interface UIState {
   spotlightOpen: boolean;
   notificationCenterOpen: boolean;
   controlCenterOpen: boolean;
+  /** a finger is dragging a panel open/closed: which one and how far (0 closed … 1 open) */
+  pull: { panel: 'cc' | 'nc'; p: number } | null;
   contextMenu: { x: number; y: number; items: MenuItem[] } | null;
   aboutOpen: boolean;
   /** Exposé: overview of all open windows */
@@ -47,6 +49,7 @@ export const useUI = create<UIState>()((set) => ({
   launchpadOpen: false,
   spotlightOpen: false,
   notificationCenterOpen: false,
+  pull: null,
   controlCenterOpen: false,
   contextMenu: null,
   aboutOpen: false,

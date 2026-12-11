@@ -149,3 +149,10 @@ Testprotokoll Runde 4:
 - *Geprüft* auf emuliertem iPad und iPhone: gleiche PIN wird angenommen, falsche Wiederholung abgelehnt (alter PIN bleibt), Entsperren mit der neuen PIN klappt.
 
 Testprotokoll Runde 5: Konten 12/12 (anlegen, Auswahl am Sperrbildschirm, Wechsel, Datentrennung, Rechte, Gast mit Löschung, Konto löschen samt Daten), PIN 10/10. Ältere Reihen ohne Rückschritt: 28/28, 25/25, 24/24.
+
+**U – Wischgesten für Kontrollzentrum und Mitteilungszentrale.**
+- *Öffnen:* Ein Zug oben rechts (Kontrollzentrum) bzw. oben links (Mitteilungszentrale) nach unten zieht das Panel live mit dem Finger mit. Der Startbereich am oberen Rand ist 40 px hoch, damit der Finger ihn sicher trifft.
+- *Einrasten:* Beim Loslassen öffnet das Panel ab 35 % Weg oder bei einem schnellen Wisch (über 0,45 px/ms), sonst springt es zurück.
+- *Schließen:* Wischen nach oben, bei der Mitteilungszentrale auch nach rechts, wieder mitgezogen. Es schließt unter 70 % oder bei einem schnellen Wisch.
+- *Ausnahmen:* Regler und seitliche Bewegungen lösen nichts aus. Nach einem Zug wird kein versehentlicher Tipp ausgelöst, und Safari scrollt währenddessen nicht.
+- *Test (13/13):* Mitziehen, Öffnen, Zurückspringen, Schließen, schnelles Wischen, Regler, Antippen, Mitteilungszentrale, Island-Vollansicht unverändert. Schnelles Wischen wird im Test in der Seite mit echten 16-ms-Abständen erzeugt, weil die Browser-Steuerung zu langsam für einen echten Wisch ist.

@@ -55,8 +55,11 @@ function Tile({ on, icon, label, sub, onClick }: { on: boolean; icon: React.Reac
 
 export function ControlCenter() {
   const open = useUI((u) => u.controlCenterOpen);
+  const pull = useUI((u) => (u.pull?.panel === 'cc' ? u.pull.p : null));
   const close = () => useUI.getState().set({ controlCenterOpen: false });
-  const ref = useOutside(open, close);
+  const ref = useOutside(open && pull === null, close);
+  // while a finger drags it, the panel follows directly; otherwise it springs
+  const p = pull ?? 1;
   const s = useSettings();
   const dark = useResolvedDark();
   const music = useMusic();
@@ -74,15 +77,18 @@ export function ControlCenter() {
 
   return (
     <AnimatePresence>
-      {open && (
+      {(open || pull !== null) && (
         <motion.div
           ref={ref}
+          data-testid="control-center"
           className="glass absolute right-2 top-[34px] z-[7200] w-[min(330px,calc(100vw-16px))] rounded-2xl p-3 shadow-[0_20px_60px_rgba(0,0,0,.35)]"
+          style={{ transformOrigin: 'top right' }}
           initial={{ opacity: 0, y: -8, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.12 } }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+          animate={{ opacity: Math.min(1, p * 1.4), y: -(1 - p) * 160, scale: 0.9 + 0.1 * p }}
+          exit={{ opacity: 0, y: -40, scale: 0.94, transition: { duration: 0.18 } }}
+          transition={pull !== null ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
         >
+          <div className="mx-auto -mt-1 mb-2 h-1 w-9 rounded-full bg-[var(--text)] opacity-25" aria-hidden title="Nach oben wischen zum Schließen" />
           <div className="grid grid-cols-2 gap-2">
             <div className="card col-span-1 flex flex-col gap-0.5 p-1.5">
               <Tile
@@ -214,8 +220,10 @@ export function ControlCenter() {
 
 export function NotificationCenter() {
   const open = useUI((u) => u.notificationCenterOpen);
+  const pull = useUI((u) => (u.pull?.panel === 'nc' ? u.pull.p : null));
   const close = () => useUI.getState().set({ notificationCenterOpen: false });
-  const ref = useOutside(open, close);
+  const ref = useOutside(open && pull === null, close);
+  const p = pull ?? 1;
   const { items, remove, clearAll, markAllRead } = useNotifications();
   const now = useNow(30_000);
   const events = useCalendar((c) => c.events);
@@ -228,14 +236,15 @@ export function NotificationCenter() {
 
   return (
     <AnimatePresence>
-      {open && (
+      {(open || pull !== null) && (
         <motion.div
           ref={ref}
+          data-testid="notification-center"
           className="absolute bottom-2 right-2 top-[34px] z-[7200] flex w-[min(350px,calc(100vw-16px))] flex-col gap-2 overflow-hidden"
           initial={{ x: 380, opacity: 0.6 }}
-          animate={{ x: 0, opacity: 1 }}
+          animate={{ x: (1 - p) * 380, opacity: 0.4 + 0.6 * p }}
           exit={{ x: 380, opacity: 0.6 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+          transition={pull !== null ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 36 }}
         >
           <div className="glass rounded-2xl p-3">
             <div className="text-[28px] font-light tabular-nums leading-none">{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
