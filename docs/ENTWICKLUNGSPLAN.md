@@ -163,3 +163,14 @@ Testprotokoll Runde 5: Konten 12/12 (anlegen, Auswahl am Sperrbildschirm, Wechse
 - *Sperrbildschirm:* Ein Tipp startet den Scan. Bei gesetztem PIN gibt es zusätzlich den Knopf „Mit PIN entsperren“.
 - *Sicherheitshinweis:* Bei eingeschalteter Demo schützt der PIN nicht mehr, denn der Demo-Scan lässt jeden durch. Deshalb gibt es in Einstellungen → Benutzerprofil den Schalter „Face-ID-Demo“ (standardmäßig an) mit diesem Hinweis. Ausgeschaltet gilt wieder der PIN.
 - *Tests:* Demo 12/12. Ältere Reihen angepasst an den neuen Ablauf (Entsperren dauert jetzt den Scan lang) und bestanden: PIN 10/10, Konten 12/12, 20 Apps 28/28.
+
+**W – Softwareupdate & neue Einstellungen (Version 2.0).**
+- *Versionsdaten:* Version, Build-Kennung (Commit plus Zeit) und Build-Datum werden beim Bauen eingebaut und zusätzlich als `version.json` veröffentlicht; der Entwicklungsserver liefert sie ebenfalls.
+- *Prüfen:* Aurora OS lädt `version.json` von der eigenen Adresse (ohne Cache) und vergleicht Build und Datum. Ist die Datei nicht erreichbar, etwa in der Claude-Ansicht, steht das ehrlich da.
+- *Installieren:* Die neue `index.html` und alle darin genannten Dateien werden heruntergeladen; der Fortschritt ist echt. Danach startet Aurora OS mit `?v=<build>` neu, damit keine alte `index.html` aus dem Zwischenspeicher kommt.
+- *Automatik:* Suche nach Updates beim Start und alle 30 Minuten, optional automatische Installation beim Sperren, und eine Mitteilung in der Island.
+- *Nach dem Update:* „Was ist neu“ erscheint einmal pro Version.
+- *Weitere Bereiche:* „Was ist neu“ mit allen Versionen und Suche sowie ein Update-Verlauf auf dem Gerät.
+- *Datensicherung:* Die Daten des Kontos werden als JSON gesichert (Blobs als Data-URL) und lassen sich wiederherstellen. Bewusst nicht enthalten sind Passwörter, Tagebuch und API-Schlüssel (mit gerätegebundenem Schlüssel verschlüsselt) sowie Face ID (biometrisch).
+- *Neue Einstellungen:* Abschnitte (Konto, Allgemein, Darstellung, Funktionen), farbige Symbole, Profilkarte und Vorschläge (Update, PIN, Face ID). Die Suche findet einzelne Einstellungen und springt mit Aufleuchten dorthin. Jede Seite hat eine große Kopfzeile mit Erklärung, und der Wechsel zwischen Seiten ist animiert.
+- *Tests:* Updates 14/14. Ältere Reihen bestanden: 28/28, 25/25, 10/10, 12/12, 12/12.

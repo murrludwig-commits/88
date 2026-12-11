@@ -19,6 +19,8 @@ import { Boot, Shutdown } from './shell/Boot';
 import { LockScreen } from './shell/LockScreen';
 import { useScheduler } from './os/scheduler';
 import { initActivitySources } from './os/activitySources';
+import { startUpdateService } from './stores/updates';
+import { UpdateInstallScreen, WhatsNewSheet } from './shell/UpdateScreens';
 import { useKeyboardShortcuts } from './os/shortcuts';
 import { useIPadGestures } from './os/gestures';
 import { ShortcutsOverlay } from './shell/ShortcutsOverlay';
@@ -40,6 +42,9 @@ export default function App() {
   useScheduler(phase === 'desktop' || phase === 'locked');
   // Central activity manager: music, timers, stopwatch, downloads, game, calendar → Dynamic Island
   useEffect(() => (phase === 'desktop' ? initActivitySources() : undefined), [phase]);
+  useEffect(() => {
+    if (phase === 'desktop') startUpdateService();
+  }, [phase]);
 
   useEffect(() => {
     const block = (e: Event) => e.preventDefault();
@@ -83,12 +88,14 @@ export default function App() {
               <ContextMenuLayer />
               <AboutDialog />
               <ShortcutsOverlay />
+              <WhatsNewSheet />
             </div>
           )}
         </motion.div>
         </div>
       )}
       <AnimatePresence>{phase === 'locked' && <LockScreen key="lock" />}</AnimatePresence>
+      <UpdateInstallScreen />
       <AnimatePresence>{phase === 'boot' && <Boot key="boot" />}</AnimatePresence>
       {phase === 'shutdown' && <Shutdown />}
       <DialogLayer />
