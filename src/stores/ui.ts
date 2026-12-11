@@ -1,0 +1,89 @@
+import { create } from 'zustand';
+
+export interface MenuItem {
+  label?: string;
+  shortcut?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  checked?: boolean;
+  danger?: boolean;
+  separator?: boolean;
+  submenu?: MenuItem[];
+}
+
+export type SessionPhase = 'boot' | 'locked' | 'desktop' | 'shutdown';
+
+interface UIState {
+  phase: SessionPhase;
+  launchpadOpen: boolean;
+  spotlightOpen: boolean;
+  notificationCenterOpen: boolean;
+  controlCenterOpen: boolean;
+  contextMenu: { x: number; y: number; items: MenuItem[] } | null;
+  aboutOpen: boolean;
+  setPhase: (p: SessionPhase) => void;
+  set: (patch: Partial<Omit<UIState, 'set' | 'setPhase' | 'openContextMenu' | 'closeAllOverlays'>>) => void;
+  openContextMenu: (x: number, y: number, items: MenuItem[]) => void;
+  closeAllOverlays: () => void;
+}
+
+export const useUI = create<UIState>()((set) => ({
+  phase: 'boot',
+  launchpadOpen: false,
+  spotlightOpen: false,
+  notificationCenterOpen: false,
+  controlCenterOpen: false,
+  contextMenu: null,
+  aboutOpen: false,
+  setPhase: (phase) => set({ phase }),
+  set: (patch) => set(patch),
+  openContextMenu: (x, y, items) => set({ contextMenu: { x, y, items } }),
+  closeAllOverlays: () =>
+    set({ launchpadOpen: false, spotlightOpen: false, notificationCenterOpen: false, controlCenterOpen: false, contextMenu: null }),
+}));
+
+/* ---------- Dialog service (prompt / confirm / alert) ---------- */
+export interface DialogRequest {
+  id: number;
+  kind: 'prompt' | 'confirm' | 'alert';
+  title: string;
+  message?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  resolve: (v: string | boolean | null) => void;
+}
+
+interface DialogState {
+  current: DialogRequest | null;
+  queue: DialogRequest[];
+  push: (d: DialogRequest) => void;
+  finish: (v: string | boolean | null) => void;
+}
+
+export const useDialogs = create<DialogState>()((set, get) => ({
+  current: null,
+  queue: [],
+  push: (d) => set((s) => (s.current ? { queue: [...s.queue, d] } : { current: d })),
+  finish: (v) => {
+    const cur = get().current;
+    cur?.resolve(v);
+    const [next, ...rest] = get().queue;
+    set({ current: next ?? null, queue: rest });
+  },
+}));
+
+let dialogId = 0;
+export const dialogs = {
+  prompt: (title: string, opts: { message?: string; defaultValue?: string; placeholder?: string; confirmLabel?: string } = {}) =>
+    new Promise<string | null>((resolve) =>
+      useDialogs.getState().push({ id: ++dialogId, kind: 'prompt', title, ...opts, resolve: (v) => resolve(typeof v === 'string' ? v : null) }),
+    ),
+  confirm: (title: string, opts: { message?: string; confirmLabel?: string; danger?: boolean } = {}) =>
+    new Promise<boolean>((resolve) =>
+      useDialogs.getState().push({ id: ++dialogId, kind: 'confirm', title, ...opts, resolve: (v) => resolve(v === true) }),
+    ),
+  alert: (title: string, message?: string) =>
+    new Promise<void>((resolve) => useDialogs.getState().push({ id: ++dialogId, kind: 'alert', title, message, resolve: () => resolve() })),
+};

@@ -1,0 +1,149 @@
+import { create } from 'zustand';
+import type { AppId, WindowState } from '../os/types';
+import { APPS } from '../os/registry';
+import { uid } from '../os/utils';
+import { islandPush } from './island';
+
+export type SnapZone = 'left' | 'right' | 'top' | null;
+
+export const MENUBAR_H = 30;
+
+interface WindowStore {
+  windows: WindowState[];
+  focusedId: string | null;
+  topZ: number;
+  snapPreview: SnapZone;
+  setSnapPreview: (z: SnapZone) => void;
+  open: (appId: AppId, params?: Record<string, unknown>) => string;
+  close: (id: string) => void;
+  closeApp: (appId: AppId) => void;
+  focus: (id: string) => void;
+  minimize: (id: string) => void;
+  restore: (id: string) => void;
+  toggleMaximize: (id: string) => void;
+  update: (id: string, patch: Partial<WindowState>) => void;
+  minimizeAll: () => void;
+  /** Clicking a dock icon: open, restore or cycle the app's windows. */
+  activateApp: (appId: AppId) => void;
+}
+
+const topVisible = (windows: WindowState[]) =>
+  windows.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0]?.id ?? null;
+
+export const useWindows = create<WindowStore>()((set, get) => ({
+  windows: [],
+  focusedId: null,
+  topZ: 10,
+  snapPreview: null,
+  setSnapPreview: (snapPreview) => set({ snapPreview }),
+
+  open: (appId, params) => {
+    const app = APPS[appId];
+    const { windows, topZ } = get();
+    if (app.single) {
+      const existing = windows.find((w) => w.appId === appId);
+      if (existing) {
+        islandPush({ kind: 'launch', appId, label: app.name });
+        set((s) => ({
+          windows: s.windows.map((w) =>
+            w.id === existing.id ? { ...w, minimized: false, z: s.topZ + 1, params: params ?? w.params } : w,
+          ),
+          topZ: s.topZ + 1,
+          focusedId: existing.id,
+        }));
+        return existing.id;
+      }
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.min(app.defaultSize.w, vw - 40);
+    const h = Math.min(app.defaultSize.h, vh - MENUBAR_H - 110);
+    const cascade = (windows.length % 6) * 28;
+    const x = Math.max(10, Math.round((vw - w) / 2 - 60 + cascade));
+    const y = Math.max(MENUBAR_H + 10, Math.round((vh - h) / 2 - 50 + cascade));
+    const id = uid('w');
+    const win: WindowState = {
+      id,
+      appId,
+      title: app.name,
+      x,
+      y,
+      w,
+      h,
+      z: topZ + 1,
+      minimized: false,
+      maximized: vw < 768,
+      params,
+    };
+    set({ windows: [...windows, win], topZ: topZ + 1, focusedId: id });
+    islandPush({ kind: 'launch', appId, label: app.name });
+    return id;
+  },
+
+  close: (id) =>
+    set((s) => {
+      const closing = s.windows.find((w) => w.id === id);
+      if (closing && !s.windows.some((w) => w.id !== id && w.appId === closing.appId))
+        islandPush({ kind: 'close', appId: closing.appId, label: APPS[closing.appId].name });
+      const windows = s.windows.filter((w) => w.id !== id);
+      return { windows, focusedId: s.focusedId === id ? topVisible(windows) : s.focusedId };
+    }),
+
+  closeApp: (appId) =>
+    set((s) => {
+      if (s.windows.some((w) => w.appId === appId)) islandPush({ kind: 'close', appId, label: APPS[appId].name });
+      const windows = s.windows.filter((w) => w.appId !== appId);
+      return { windows, focusedId: topVisible(windows) };
+    }),
+
+  focus: (id) =>
+    set((s) => {
+      const win = s.windows.find((w) => w.id === id);
+      if (!win) return s;
+      if (s.focusedId === id && win.z === s.topZ && !win.minimized) return s;
+      return {
+        windows: s.windows.map((w) => (w.id === id ? { ...w, z: s.topZ + 1, minimized: false } : w)),
+        topZ: s.topZ + 1,
+        focusedId: id,
+      };
+    }),
+
+  minimize: (id) =>
+    set((s) => {
+      const windows = s.windows.map((w) => (w.id === id ? { ...w, minimized: true } : w));
+      return { windows, focusedId: s.focusedId === id ? topVisible(windows) : s.focusedId };
+    }),
+
+  restore: (id) => get().focus(id),
+
+  toggleMaximize: (id) =>
+    set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
+
+  update: (id, patch) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
+
+  minimizeAll: () => set((s) => ({ windows: s.windows.map((w) => ({ ...w, minimized: true })), focusedId: null })),
+
+  activateApp: (appId) => {
+    const { windows, focusedId } = get();
+    const own = windows.filter((w) => w.appId === appId).sort((a, b) => b.z - a.z);
+    if (own.length === 0) {
+      get().open(appId);
+      return;
+    }
+    const focused = own.find((w) => w.id === focusedId);
+    if (focused && own.length === 1) {
+      get().minimize(focused.id);
+      return;
+    }
+    if (focused && own.length > 1) {
+      // cycle to the lowest window of the app
+      get().focus(own[own.length - 1].id);
+      return;
+    }
+    const minimizedAll = own.every((w) => w.minimized);
+    if (minimizedAll) own.forEach((w, i) => i === own.length - 1 || get().update(w.id, { minimized: false }));
+    get().focus(own[0].id);
+  },
+}));
+
+export const openApp = (appId: AppId, params?: Record<string, unknown>) => useWindows.getState().open(appId, params);

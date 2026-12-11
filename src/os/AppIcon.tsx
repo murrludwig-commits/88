@@ -1,0 +1,177 @@
+import { Calculator, Compass, FileText, Settings, Terminal } from 'lucide-react';
+import type { IconSpec } from './types';
+
+const LUCIDE = { Calculator, Compass, FileText, Settings, Terminal };
+
+function Glyph({ spec, size }: { spec: IconSpec; size: number }) {
+  const g = spec.glyph;
+  if (g === 'finder')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M50 0 H100 V100 H50 C56 72 44 40 50 0Z" fill="#eaf4ff" opacity=".95" />
+        <path d="M30 36 v10 M70 36 v10" stroke="#103a7a" strokeWidth="6" strokeLinecap="round" />
+        <path d="M50 18 C46 40 42 52 52 58 H46" stroke="#103a7a" strokeWidth="5" fill="none" strokeLinecap="round" />
+        <path d="M26 70 Q50 86 74 70" stroke="#103a7a" strokeWidth="5" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  if (g === 'notes')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <rect x="0" y="0" width="100" height="26" fill="#ffd84a" />
+        <rect x="0" y="26" width="100" height="74" fill="#fffdf2" />
+        {[44, 60, 76].map((y) => (
+          <line key={y} x1="14" x2="86" y1={y} y2={y} stroke="#d8d2bd" strokeWidth="2.5" />
+        ))}
+        <line x1="0" x2="100" y1="26" y2="26" stroke="#e6b800" strokeWidth="2" />
+      </svg>
+    );
+  if (g === 'calendar') {
+    const d = new Date();
+    const wd = d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '').toUpperCase();
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <text x="50" y="30" textAnchor="middle" fontSize="18" fontWeight="600" fill="#ff3b30" fontFamily="var(--font-sans)">
+          {wd}
+        </text>
+        <text x="50" y="82" textAnchor="middle" fontSize="52" fontWeight="300" fill="#1d1d1f" fontFamily="var(--font-sans)">
+          {d.getDate()}
+        </text>
+      </svg>
+    );
+  }
+  if (g === 'gamecenter')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <circle cx="38" cy="40" r="20" fill="rgba(255,255,255,.55)" />
+        <circle cx="64" cy="34" r="14" fill="rgba(255,255,255,.4)" />
+        <circle cx="62" cy="66" r="18" fill="rgba(255,255,255,.5)" />
+        <circle cx="34" cy="72" r="10" fill="rgba(255,255,255,.35)" />
+      </svg>
+    );
+  if (g === 'quest')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <rect x="0" y="78" width="100" height="22" fill="#2a3f9a" />
+        <rect x="0" y="78" width="100" height="4" fill="#5cf2ff" />
+        <circle cx="80" cy="24" r="6" fill="#ffd166" />
+        <line x1="50" y1="14" x2="50" y2="24" stroke="#c9d3e6" strokeWidth="4" />
+        <circle cx="50" cy="12" r="5" fill="#ff5fa2" />
+        <rect x="30" y="24" width="40" height="32" rx="9" fill="#e6ecf7" />
+        <rect x="36" y="32" width="28" height="12" rx="5" fill="#0b1033" />
+        <rect x="41" y="35" width="6" height="6" rx="1.5" fill="#5cf2ff" />
+        <rect x="53" y="35" width="6" height="6" rx="1.5" fill="#5cf2ff" />
+        <rect x="35" y="56" width="30" height="18" rx="5" fill="#9fb0d1" />
+        <rect x="37" y="72" width="9" height="6" rx="2" fill="#6a7ca3" />
+        <rect x="54" y="72" width="9" height="6" rx="2" fill="#6a7ca3" />
+      </svg>
+    );
+  const Icon = LUCIDE[g as keyof typeof LUCIDE] ?? FileText;
+  return <Icon size={size * 0.56} color={spec.fg} strokeWidth={1.8} />;
+}
+
+export function AppIcon({ spec, size = 56, className = '' }: { spec: IconSpec; size?: number; className?: string }) {
+  return (
+    <div
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden ${className}`}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.235,
+        background: spec.bg,
+        boxShadow: `0 ${size * 0.04}px ${size * 0.12}px rgba(0,0,0,.28), inset 0 0 0 0.5px rgba(255,255,255,.35)`,
+      }}
+    >
+      <Glyph spec={spec} size={size} />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ background: 'linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 45%)', borderRadius: 'inherit' }}
+      />
+    </div>
+  );
+}
+
+export function FolderIcon({ size = 56, tint = '#5aaaf5' }: { size?: number; tint?: string }) {
+  return (
+    <svg viewBox="0 0 100 80" width={size} height={size * 0.8} style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.25))' }}>
+      <path d="M4 12 Q4 6 10 6 H36 L44 14 H90 Q96 14 96 20 V24 H4Z" fill={tint} style={{ filter: 'brightness(.85)' }} />
+      <rect x="4" y="20" width="92" height="56" rx="6" fill={tint} />
+      <rect x="4" y="20" width="92" height="10" rx="4" fill="rgba(255,255,255,.25)" />
+    </svg>
+  );
+}
+
+export function FileIcon({ name, size = 56, content }: { name: string; size?: number; content?: string }) {
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+  if (ext === 'svg' && content)
+    return (
+      <div
+        style={{ width: size, height: size * 0.8 }}
+        className="flex items-center justify-center"
+      >
+        <img
+          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`}
+          alt=""
+          draggable={false}
+          style={{ maxWidth: size, maxHeight: size * 0.8, borderRadius: 4, boxShadow: '0 2px 6px rgba(0,0,0,.3)', border: '2px solid white' }}
+        />
+      </div>
+    );
+  const label = (ext || 'DOC').toUpperCase().slice(0, 4);
+  return (
+    <svg viewBox="0 0 80 100" width={size * 0.8} height={size} style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.25))' }}>
+      <path d="M8 4 H54 L74 24 V92 Q74 96 70 96 H12 Q8 96 8 92Z" fill="#fff" stroke="#d6d6db" strokeWidth="1" />
+      <path d="M54 4 V20 Q54 24 58 24 H74" fill="#ececf0" stroke="#d6d6db" strokeWidth="1" />
+      {[38, 48, 58].map((y) => (
+        <line key={y} x1="18" x2="64" y1={y} y2={y} stroke="#dcdce2" strokeWidth="3" strokeLinecap="round" />
+      ))}
+      <text x="41" y="84" textAnchor="middle" fontSize="13" fontWeight="700" fill={ext === 'md' ? '#a259ff' : '#8e8e93'} fontFamily="var(--font-sans)">
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+export function TrashIcon({ full, size = 56 }: { full: boolean; size?: number }) {
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size}>
+      <defs>
+        <linearGradient id="tg" x1="0" x2="1">
+          <stop offset="0" stopColor="#dfe3ea" />
+          <stop offset=".5" stopColor="#f7f8fa" />
+          <stop offset="1" stopColor="#cfd4dc" />
+        </linearGradient>
+      </defs>
+      {full && (
+        <g>
+          <rect x="30" y="8" width="22" height="26" rx="2" fill="#fff" transform="rotate(-12 40 20)" stroke="#ccc" />
+          <rect x="48" y="6" width="22" height="28" rx="2" fill="#f4f4f6" transform="rotate(10 58 20)" stroke="#ccc" />
+        </g>
+      )}
+      <path d="M20 24 H80 L74 92 Q73 97 68 97 H32 Q27 97 26 92Z" fill="url(#tg)" stroke="rgba(0,0,0,.18)" />
+      {[34, 50, 66].map((x) => (
+        <line key={x} x1={x} y1="34" x2={x + (x - 50) * 0.1} y2="88" stroke="rgba(0,0,0,.14)" strokeWidth="3" strokeLinecap="round" />
+      ))}
+      <rect x="16" y="20" width="68" height="7" rx="3" fill="#e9ecf1" stroke="rgba(0,0,0,.15)" />
+    </svg>
+  );
+}
+
+export function LaunchpadIcon({ size = 56 }: { size?: number }) {
+  const colors = ['#ff5f57', '#ffbd2e', '#28c840', '#0a84ff', '#a259ff', '#ff375f', '#40c8e0', '#ff9f0a', '#30d158'];
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.235,
+        background: 'linear-gradient(180deg,#6b6f7a,#2d2f36)',
+        boxShadow: `0 ${size * 0.04}px ${size * 0.12}px rgba(0,0,0,.28)`,
+      }}
+      className="grid grid-cols-3 place-items-center p-[16%]"
+    >
+      {colors.map((c) => (
+        <div key={c} style={{ width: size * 0.15, height: size * 0.15, borderRadius: size * 0.04, background: c }} />
+      ))}
+    </div>
+  );
+}
