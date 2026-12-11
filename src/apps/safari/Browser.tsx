@@ -164,8 +164,9 @@ export default function Browser({ params }: WindowProps) {
           className="icon-btn max-sm:hidden"
           aria-label="Link kopieren"
           onClick={() => {
-            void navigator.clipboard?.writeText(url);
-            islandPush({ kind: 'system', icon: '🔗', title: 'Link kopiert', body: url });
+            Promise.resolve(navigator.clipboard?.writeText(url))
+              .then(() => islandPush({ kind: 'system', icon: '🔗', title: 'Link kopiert', body: url }))
+              .catch(() => islandPush({ kind: 'system', icon: '⚠️', title: 'Kopieren nicht erlaubt', body: url }));
           }}
         >
           <Share size={15} />

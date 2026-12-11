@@ -18,9 +18,11 @@ export function Boot() {
   const animations = useSettings((s) => s.animations);
 
   useEffect(() => {
+    const startedAt = Date.now();
     const finish = () => {
-      if (!allHydrated()) return void setTimeout(finish, 50);
-      useUI.getState().setPhase('locked');
+      // Wait for saved data, but never longer than 3 s (IndexedDB can be blocked in sandboxed frames)
+      if (!allHydrated() && Date.now() - startedAt < 3000) return void setTimeout(finish, 50);
+      if (useUI.getState().phase === 'boot') useUI.getState().setPhase('locked');
     };
     if (!animations) {
       finish();

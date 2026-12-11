@@ -34,15 +34,19 @@ export async function storageBreakdown(): Promise<Record<string, number>> {
   } catch {
     /* ignore */
   }
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i)!;
-    if (k.startsWith('aurora.')) out[k] = new Blob([localStorage.getItem(k) ?? '']).size;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith('aurora.')) out[k] = new Blob([localStorage.getItem(k) ?? '']).size;
+    }
+  } catch {
+    /* storage unavailable */
   }
   return out;
 }
 
 export async function wipeAllData() {
-  await clear();
+  await clear().catch(() => undefined);
   Object.keys(localStorage)
     .filter((k) => k.startsWith('aurora.'))
     .forEach((k) => localStorage.removeItem(k));

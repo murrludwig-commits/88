@@ -242,9 +242,9 @@ export function SearchPage({ query, navigate }: { query: string; navigate: (u: s
       ))}
       <div className="card mt-6 p-4 text-[13px]">
         Im Web suchen? Navigator überträgt keine Daten automatisch.
-        <button className="btn mt-2" onClick={() => window.open(`https://duckduckgo.com/?q=${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer')}>
+        <a className="btn mt-2 w-fit" href={`https://duckduckgo.com/?q=${encodeURIComponent(query)}`} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={13} /> Im echten Browser suchen
-        </button>
+        </a>
       </div>
     </Article>
   );
@@ -260,16 +260,10 @@ export function OfflinePage({ url }: { url: string }) {
         Navigator ist ein simulierter Browser und lädt keine externen Inhalte, damit keine Daten ungefragt übertragen werden. Du kannst die Adresse ausdrücklich im echten Browser öffnen.
       </div>
       <div className="mono rounded bg-[var(--input-bg)] px-2 py-1 text-[12px]">{url}</div>
-      <button
-        className="btn btn-primary"
-        onClick={() => {
-          window.open(url, '_blank', 'noopener,noreferrer');
-          setOpened(true);
-        }}
-      >
+      <a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
         <ExternalLink size={13} /> Im echten Browser öffnen
-      </button>
-      {opened && <div className="muted text-[12px]">In neuem Browser-Tab geöffnet.</div>}
+      </a>
+      {opened && <div className="muted text-[12px]">Link wurde außerhalb von Aurora OS geöffnet.</div>}
     </div>
   );
 }
