@@ -86,7 +86,7 @@ export function AppLockGate({ appId, windowId }: { appId: AppId; windowId: strin
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 overflow-hidden text-white" data-testid="app-lock" onClick={(e) => e.stopPropagation()}>
       <div className="absolute inset-0" style={{ background: 'linear-gradient(160deg, rgba(20,24,40,.92), rgba(40,30,70,.92))', backdropFilter: 'blur(30px)' }} />
-      <video ref={video} className="hidden" playsInline muted />
+      <video ref={video} className="pointer-events-none absolute left-0 top-0 h-2 w-2 opacity-0" playsInline muted aria-hidden />
       <motion.div className="relative flex flex-col items-center gap-3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         <div className="relative">
           <AppIcon spec={app.icon} size={64} />

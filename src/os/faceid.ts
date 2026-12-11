@@ -31,7 +31,9 @@ export function loadFaceModels(): Promise<FaceApi> {
   loading ??= (async () => {
     const fa = await import('@vladmandic/face-api');
     const uri = './models/face';
+    await tfOf(fa).ready();
     await Promise.all([fa.nets.tinyFaceDetector.loadFromUri(uri), fa.nets.faceLandmark68TinyNet.loadFromUri(uri), fa.nets.faceRecognitionNet.loadFromUri(uri)]);
+    faceStats.backend = tfOf(fa).getBackend();
     api = fa;
     return fa;
   })();
@@ -58,18 +60,64 @@ export interface FaceSample {
   score: number;
 }
 
+/** Diagnostics for the setup screen: how many frames were analysed, how many had a face, which backend. */
+export const faceStats = { frames: 0, faces: 0, darkFrames: 0, backend: '' };
+
+let snap: HTMLCanvasElement | null = null;
+/**
+ * Copy the current video frame into a plain 2D canvas first. iOS Safari sometimes uploads <video>
+ * frames to WebGL as black images, so detecting on the video directly finds nothing ("lädt ewig").
+ */
+function snapshot(video: HTMLVideoElement) {
+  const w = 320;
+  const h = Math.round((video.videoHeight / video.videoWidth) * w) || 240;
+  snap ??= document.createElement('canvas');
+  if (snap.width !== w || snap.height !== h) Object.assign(snap, { width: w, height: h });
+  const g = snap.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(video, 0, 0, w, h);
+  // a completely black frame means the camera is not delivering pictures yet
+  const px = g.getImageData(w / 2 - 20, h / 2 - 20, 40, 40).data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+  return { canvas: snap, dark: sum / (px.length / 4) < 6 };
+}
+
+/** the TensorFlow.js functions face-api bundles (present at runtime, missing from its typings) */
+type Tf = { ready(): Promise<void>; getBackend(): string; setBackend(name: string): Promise<boolean> };
+const tfOf = (fa: FaceApi) => fa.tf as unknown as Tf;
+
+let emptyStreak = 0;
+let switched = false;
+
 export async function sampleFace(video: HTMLVideoElement): Promise<FaceSample | null> {
   const fa = await loadFaceModels();
-  if (!video.videoWidth) return null;
-  const r = await fa
-    .detectSingleFace(video, new fa.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
-    .withFaceLandmarks(true)
-    .withFaceDescriptor();
-  if (!r) return null;
+  if (!video.videoWidth || video.readyState < 2) return null;
+  const { canvas, dark } = snapshot(video);
+  faceStats.frames++;
+  if (dark) {
+    faceStats.darkFrames++;
+    return null;
+  }
+  const tf = tfOf(fa);
+  faceStats.backend = tf.getBackend();
+  const task = fa.detectSingleFace(canvas, new fa.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 })).withFaceLandmarks(true).withFaceDescriptor();
+  const r = await (async () => await task)().catch(() => undefined);
+  if (!r) {
+    // real pictures arrive but the GPU path never finds anything: fall back to the CPU once
+    if (++emptyStreak >= 15 && !switched && tf.getBackend() !== 'cpu') {
+      switched = true;
+      await tf.setBackend('cpu');
+      await tf.ready();
+      faceStats.backend = 'cpu';
+    }
+    return null;
+  }
+  emptyStreak = 0;
+  faceStats.faces++;
   const b = r.detection.box;
   return {
     descriptor: r.descriptor,
-    box: { x: b.x / video.videoWidth, y: b.y / video.videoHeight, w: b.width / video.videoWidth, h: b.height / video.videoHeight },
+    box: { x: b.x / canvas.width, y: b.y / canvas.height, w: b.width / canvas.width, h: b.height / canvas.height },
     score: r.detection.score,
   };
 }
