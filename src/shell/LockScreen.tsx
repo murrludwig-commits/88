@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FaceIdGlyph, type FaceIdState } from './FaceIdGlyph';
-import { faceIdSupported, loadFace, loadFaceModels, startCamera, stopCamera, sampleFace, distance, MATCH_THRESHOLD } from '../os/faceid';
-import { motion, useAnimationControls } from 'framer-motion';
+import { faceIdSupported, stopCamera, verifyFace } from '../os/faceid';
+import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { ArrowRight, Delete, Lock, Unlock, Music2, Pause, Play, SkipForward } from 'lucide-react';
 import { useSettings } from '../stores/settings';
 import { useUI } from '../stores/ui';
@@ -28,9 +28,20 @@ export function LockScreen() {
   const [checking, setChecking] = useState(false);
   const shake = useAnimationControls();
 
+  const animations = useSettings((s) => s.animations);
+  /** set while the 3D unlock animation plays */
+  const [leaving, setLeaving] = useState(false);
   const unlock = (via?: 'face') => {
-    useUI.getState().setPhase('desktop');
-    islandPush({ kind: 'system', icon: via === 'face' ? '🙂' : '🔓', title: `Willkommen, ${user.name}`, body: via === 'face' ? 'Mit Face ID entsperrt' : 'Entsperrt' });
+    if (leaving) return;
+    const done = () => {
+      useUI.getState().setPhase('desktop');
+      islandPush({ kind: 'system', icon: via === 'face' ? '🙂' : '🔓', title: `Willkommen, ${user.name}`, body: via === 'face' ? 'Mit Face ID entsperrt' : 'Entsperrt' });
+    };
+    if (!animations) return done();
+    setLeaving(true);
+    navigator.vibrate?.(12);
+    // the desktop starts rising while the lock screen is still flying apart
+    setTimeout(done, 360);
   };
 
   /* ---------- Face ID ---------- */
@@ -48,22 +59,10 @@ export function LockScreen() {
     setFace('scanning');
     setFaceMsg('Face ID …');
     try {
-      const stored = await loadFace();
-      if (!stored) throw new Error('nicht eingerichtet');
-      await loadFaceModels();
-      faceStream.current = await startCamera(faceVideo.current!);
-      const until = Date.now() + 6000;
-      let matched = false;
-      while (faceRun.current && Date.now() < until) {
-        const s = await sampleFace(faceVideo.current!).catch(() => null);
-        if (s && distance(s.descriptor, stored) < MATCH_THRESHOLD) {
-          matched = true;
-          break;
-        }
-        setFaceMsg(s ? 'Gesicht wird geprüft …' : 'Schau auf das iPad');
-        await new Promise((r) => setTimeout(r, 150));
-      }
-      stopCamera(faceStream.current);
+      const matched = await verifyFace(faceVideo.current!, {
+        isCancelled: () => !faceRun.current,
+        onStatus: (st) => setFaceMsg(st === 'looking' ? 'Schau auf das iPad' : st === 'checking' ? 'Gesicht wird geprüft …' : 'Face ID …'),
+      });
       if (!faceRun.current) return;
       if (matched) {
         setFace('success');
@@ -131,21 +130,34 @@ export function LockScreen() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const onSurface = () => (hasPin ? setEntering(true) : unlock());
+  // the tap that skipped the boot animation must not also unlock: ignore taps right after appearing
+  const shownAt = useRef(Date.now());
+  const onSurface = () => {
+    if (Date.now() - shownAt.current < 600) return;
+    if (hasPin) setEntering(true);
+    else unlock();
+  };
 
   return (
     <motion.div
       className="absolute inset-0 z-[9900] overflow-hidden text-white"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ y: '-100%', opacity: 0.4, transition: { duration: 0.55, ease: [0.6, 0, 0.2, 1] } }}
+      exit={animations ? { opacity: 0, transition: { duration: 0.35, ease: 'easeOut' } } : { y: '-100%', opacity: 0.4, transition: { duration: 0.55, ease: [0.6, 0, 0.2, 1] } }}
       transition={{ duration: 0.5 }}
-      drag={hasPin ? false : 'y'}
+      style={{ perspective: 1100 }}
+      drag={hasPin || leaving ? false : 'y'}
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0.6, bottom: 0 }}
       onDragEnd={(_, info) => info.offset.y < -120 && unlock()}
     >
-      <Wallpaper />
+      <motion.div
+        className="absolute inset-0"
+        animate={leaving ? { scale: 1.45, opacity: 0, filter: 'blur(22px)' } : { scale: 1, opacity: 1, filter: 'blur(0px)' }}
+        transition={{ duration: 0.75, ease: [0.4, 0, 0.2, 1] }}
+      >
+        <Wallpaper />
+      </motion.div>
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,.05) 40%, rgba(0,0,0,.45) 100%)', backdropFilter: entering ? 'blur(30px)' : 'blur(0px)', transition: 'backdrop-filter .4s' }} />
 
       {/* status */}
@@ -158,7 +170,16 @@ export function LockScreen() {
       </div>
 
       <div className="relative flex h-full flex-col items-center" onClick={onSurface}>
-        <motion.div className="mt-[9vh] text-center" animate={{ scale: entering ? 0.82 : 1, y: entering ? -20 : 0 }} transition={{ type: 'spring', stiffness: 260, damping: 28 }}>
+        <motion.div
+          className="mt-[9vh] text-center"
+          style={{ transformOrigin: '50% 100%' }}
+          animate={
+            leaving
+              ? { scale: 0.7, y: -260, rotateX: 62, opacity: 0, filter: 'blur(10px)' }
+              : { scale: entering ? 0.82 : 1, y: entering ? -20 : 0, rotateX: 0, opacity: 1, filter: 'blur(0px)' }
+          }
+          transition={leaving ? { duration: 0.55, ease: [0.55, 0, 0.3, 1] } : { type: 'spring', stiffness: 260, damping: 28 }}
+        >
           <div className="text-[19px] font-medium opacity-90">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           <div className="mt-[-6px] text-[clamp(76px,16vw,124px)] font-[600] leading-none tracking-[-0.03em] tabular-nums [text-shadow:0_2px_30px_rgba(0,0,0,.25)]" style={{ fontFeatureSettings: '"tnum"' }}>
             {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
@@ -166,7 +187,13 @@ export function LockScreen() {
         </motion.div>
 
         {!entering && (
-          <motion.div className="mt-6 flex w-[min(380px,90vw)] flex-col gap-2" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+          <motion.div
+            className="mt-6 flex w-[min(380px,90vw)] flex-col gap-2"
+            style={{ transformOrigin: '50% 0%' }}
+            initial={{ opacity: 0, y: 20 }}
+            animate={leaving ? { opacity: 0, y: -200, rotateX: 48, scale: 0.85 } : { opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+            transition={leaving ? { duration: 0.5, delay: 0.06, ease: [0.55, 0, 0.3, 1] } : { delay: 0.2 }}
+          >
             {music.position > 0 || music.playing ? (
               <div className="flex items-center gap-3 rounded-2xl bg-white/15 p-3 backdrop-blur-xl" onClick={(e) => e.stopPropagation()}>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg" style={{ background: `linear-gradient(135deg, ${TRACKS[music.index].color[0]}, ${TRACKS[music.index].color[1]})` }}>
@@ -196,7 +223,13 @@ export function LockScreen() {
         )}
 
         {entering && hasPin && (
-          <motion.div className="mt-4 flex flex-col items-center" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} onClick={(e) => e.stopPropagation()}>
+          <motion.div
+            className="mt-4 flex flex-col items-center"
+            initial={{ opacity: 0, y: 30 }}
+            animate={leaving ? { opacity: 0, y: 80, scale: 0.85, rotateX: -30 } : { opacity: 1, y: 0, scale: 1, rotateX: 0 }}
+            transition={leaving ? { duration: 0.4, ease: 'easeIn' } : undefined}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="text-[15px] font-medium">PIN eingeben</div>
             <motion.div animate={shake} className="my-4 flex h-4 gap-3">
               {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
@@ -231,7 +264,11 @@ export function LockScreen() {
           </motion.div>
         )}
 
-        <div className="absolute bottom-[6vh] flex flex-col items-center gap-2">
+        <motion.div
+          className="absolute bottom-[6vh] flex flex-col items-center gap-2"
+          animate={leaving ? { y: 140, opacity: 0, scale: 0.8 } : { y: 0, opacity: 1, scale: 1 }}
+          transition={{ duration: 0.45, ease: [0.55, 0, 0.3, 1] }}
+        >
           {faceOn && !entering && (
             <button
               aria-label="Mit Face ID entsperren"
@@ -257,8 +294,68 @@ export function LockScreen() {
               {hasPin ? 'Tippen, um den PIN einzugeben' : 'Nach oben wischen oder tippen zum Entsperren'}
             </motion.div>
           )}
-        </div>
+        </motion.div>
       </div>
+      <AnimatePresence>{leaving && <UnlockBurst />}</AnimatePresence>
     </motion.div>
+  );
+}
+
+/** The centre piece of the unlock: a glowing padlock springs open, a light ring and a glass sweep follow. */
+function UnlockBurst() {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden data-testid="unlock-burst">
+      {/* expanding light rings */}
+      {[0, 0.12].map((d) => (
+        <motion.span
+          key={d}
+          className="absolute rounded-full"
+          style={{ width: 160, height: 160, border: '2px solid rgba(255,255,255,.85)', boxShadow: '0 0 40px rgba(140,190,255,.8), inset 0 0 30px rgba(140,190,255,.5)' }}
+          initial={{ scale: 0.3, opacity: 0 }}
+          animate={{ scale: [0.3, 1, 5.5], opacity: [0, 1, 0] }}
+          transition={{ duration: 0.85, delay: 0.08 + d, times: [0, 0.25, 1], ease: 'easeOut' }}
+        />
+      ))}
+      {/* diagonal glass sweep */}
+      <motion.span
+        className="absolute inset-y-[-20%] w-[38%]"
+        style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent)', filter: 'blur(8px)', rotate: '12deg' }}
+        initial={{ left: '-45%' }}
+        animate={{ left: '110%' }}
+        transition={{ duration: 0.7, delay: 0.1, ease: [0.4, 0, 0.2, 1] }}
+      />
+      {/* padlock: appears, shackle opens, then flies towards the viewer */}
+      <motion.div
+        className="relative"
+        style={{ filter: 'drop-shadow(0 0 24px rgba(150,200,255,.9))' }}
+        initial={{ scale: 0.5, opacity: 0, z: 0 }}
+        animate={{ scale: [0.5, 1.05, 1, 2.6], opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 0.8, times: [0, 0.25, 0.55, 1], ease: 'easeInOut' }}
+      >
+        <svg width="72" height="88" viewBox="0 0 72 88">
+          <defs>
+            <linearGradient id="lockBody" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="1" stopColor="#c9dcff" />
+            </linearGradient>
+          </defs>
+          {/* shackle: lifts and swings open */}
+          <motion.path
+            d="M18 40 V26 A18 18 0 0 1 54 26 V40"
+            fill="none"
+            stroke="url(#lockBody)"
+            strokeWidth="8"
+            strokeLinecap="round"
+            style={{ originX: '54px', originY: '40px' }}
+            initial={{ y: 0, rotate: 0 }}
+            animate={{ y: [0, 0, -9, -9], rotate: [0, 0, 0, -28] }}
+            transition={{ duration: 0.45, times: [0, 0.3, 0.6, 1], ease: 'easeOut' }}
+          />
+          <rect x="8" y="38" width="56" height="44" rx="12" fill="url(#lockBody)" />
+          <circle cx="36" cy="58" r="5" fill="#7aa2ff" />
+          <rect x="34" y="60" width="4" height="10" rx="2" fill="#7aa2ff" />
+        </svg>
+      </motion.div>
+    </div>
   );
 }

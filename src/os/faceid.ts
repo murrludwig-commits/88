@@ -16,7 +16,13 @@ let loading: Promise<FaceApi> | null = null;
 
 const KEY = 'aurora.faceid';
 /** below this distance two descriptors are considered the same person (face-api default 0.6, we are stricter) */
-export const MATCH_THRESHOLD = 0.5;
+/**
+ * Maximum descriptor distance that counts as "same person". Measured with the test photos: the enrolled
+ * person scores ~0.1, a different person ~0.50–0.55 (single frames dipped to 0.497). 0.5 was too close
+ * to the other-person range, so the threshold is 0.42 AND two consecutive frames must match.
+ */
+export const MATCH_THRESHOLD = 0.42;
+export const MATCH_FRAMES = 2;
 
 export const faceIdSupported = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
 
@@ -83,3 +89,36 @@ export function averageDescriptor(samples: Float32Array[]) {
 export const saveFace = (descriptor: number[]) => set(KEY, descriptor);
 export const loadFace = () => get<number[]>(KEY);
 export const deleteFace = () => del(KEY);
+
+export type FaceStatus = 'loading' | 'looking' | 'checking' | 'success' | 'fail' | 'error';
+
+/**
+ * Scan the camera for the enrolled face. Resolves true only when MATCH_FRAMES consecutive frames
+ * are below MATCH_THRESHOLD. Used by the lock screen and by app protection.
+ */
+export async function verifyFace(video: HTMLVideoElement, opts: { timeoutMs?: number; isCancelled?: () => boolean; onStatus?: (s: FaceStatus) => void } = {}) {
+  const stored = await loadFace();
+  if (!stored) throw new Error('Face ID ist nicht eingerichtet');
+  opts.onStatus?.('loading');
+  await loadFaceModels();
+  const stream = await startCamera(video);
+  try {
+    const until = Date.now() + (opts.timeoutMs ?? 6000);
+    let streak = 0;
+    while (!opts.isCancelled?.() && Date.now() < until) {
+      const s = await sampleFace(video).catch(() => null);
+      if (!s) {
+        streak = 0;
+        opts.onStatus?.('looking');
+      } else {
+        opts.onStatus?.('checking');
+        streak = distance(s.descriptor, stored) < MATCH_THRESHOLD ? streak + 1 : 0;
+        if (streak >= MATCH_FRAMES) return true;
+      }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return false;
+  } finally {
+    stopCamera(stream);
+  }
+}
