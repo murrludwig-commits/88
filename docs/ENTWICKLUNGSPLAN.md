@@ -156,3 +156,10 @@ Testprotokoll Runde 5: Konten 12/12 (anlegen, Auswahl am Sperrbildschirm, Wechse
 - *Schließen:* Wischen nach oben, bei der Mitteilungszentrale auch nach rechts, wieder mitgezogen. Es schließt unter 70 % oder bei einem schnellen Wisch.
 - *Ausnahmen:* Regler und seitliche Bewegungen lösen nichts aus. Nach einem Zug wird kein versehentlicher Tipp ausgelöst, und Safari scrollt währenddessen nicht.
 - *Test (13/13):* Mitziehen, Öffnen, Zurückspringen, Schließen, schnelles Wischen, Regler, Antippen, Mitteilungszentrale, Island-Vollansicht unverändert. Schnelles Wischen wird im Test in der Seite mit echten 16-ms-Abständen erzeugt, weil die Browser-Steuerung zu langsam für einen echten Wisch ist.
+
+**V – Face-ID-Demo im System.** Auf Wunsch nutzen Sperrbildschirm und geschützte Apps die Demo-Face-ID, sodass der Scan immer funktioniert.
+- *Vorrang:* Ist echtes Face ID eingerichtet und die Kamera verfügbar, wird weiter wirklich erkannt; eine fremde Person bleibt draußen (Face-ID-Tests F3 und F5 bestanden).
+- *Sonst:* Ohne Kamera oder Einrichtung, und auch wenn die Kamera beim Scan gesperrt ist, läuft ein simulierter Scan (1,3 s) mit der vollen Animation. Er ist als „(Demo)“ gekennzeichnet und entsperrt.
+- *Sperrbildschirm:* Ein Tipp startet den Scan. Bei gesetztem PIN gibt es zusätzlich den Knopf „Mit PIN entsperren“.
+- *Sicherheitshinweis:* Bei eingeschalteter Demo schützt der PIN nicht mehr, denn der Demo-Scan lässt jeden durch. Deshalb gibt es in Einstellungen → Benutzerprofil den Schalter „Face-ID-Demo“ (standardmäßig an) mit diesem Hinweis. Ausgeschaltet gilt wieder der PIN.
+- *Tests:* Demo 12/12. Ältere Reihen angepasst an den neuen Ablauf (Entsperren dauert jetzt den Scan lang) und bestanden: PIN 10/10, Konten 12/12, 20 Apps 28/28.

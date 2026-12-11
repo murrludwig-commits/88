@@ -122,3 +122,13 @@ export async function verifyFace(video: HTMLVideoElement, opts: { timeoutMs?: nu
     stopCamera(stream);
   }
 }
+
+/**
+ * Demo Face ID: plays a scan without camera and always "recognises". Used when real Face ID
+ * is not available (no camera, not enrolled, claude.ai viewer) and the user left the demo on.
+ */
+export async function demoFaceScan(opts: { isCancelled?: () => boolean; onStatus?: (s: FaceStatus) => void } = {}) {
+  opts.onStatus?.('checking');
+  await new Promise((r) => setTimeout(r, 1300));
+  return !opts.isCancelled?.();
+}

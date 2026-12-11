@@ -3,7 +3,7 @@ import { UnlockBurst } from './UnlockBurst';
 import { listAccounts, switchUser, activeUserId } from '../os/accounts';
 import { useEffect, useRef, useState } from 'react';
 import { FaceIdGlyph, type FaceIdState } from './FaceIdGlyph';
-import { faceIdSupported, stopCamera, verifyFace } from '../os/faceid';
+import { faceIdSupported, stopCamera, verifyFace, demoFaceScan } from '../os/faceid';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { ArrowRight, Delete, Lock, Unlock, Music2, Pause, Play, SkipForward } from 'lucide-react';
 import { useSettings } from '../stores/settings';
@@ -49,6 +49,9 @@ export function LockScreen() {
 
   /* ---------- Face ID ---------- */
   const faceOn = hasPin && !!user.faceId && faceIdSupported();
+  // without real Face ID the system shows the Face ID demo (simulated scan that unlocks)
+  const demoSetting = useSettings((s) => s.faceIdDemo);
+  const demoFace = demoSetting && !faceOn;
   const [face, setFace] = useState<FaceIdState>('idle');
   const [faceMsg, setFaceMsg] = useState('');
   const faceVideo = useRef<HTMLVideoElement>(null);
@@ -56,8 +59,27 @@ export function LockScreen() {
   const faceRun = useRef(false);
   const faceFails = useRef(0);
 
+  const runDemo = async () => {
+    faceRun.current = true;
+    setFace('scanning');
+    setFaceMsg('Face ID (Demo) …');
+    try {
+      const ok = await demoFaceScan({ isCancelled: () => !faceRun.current, onStatus: () => setFaceMsg('Gesicht wird geprüft … (Demo)') });
+      if (!ok) return;
+      setFace('success');
+      setFaceMsg('Erkannt (Demo)');
+      setTimeout(() => unlock('face'), 750);
+    } finally {
+      faceRun.current = false;
+    }
+  };
+
   const scanFace = async () => {
-    if (!faceOn || faceRun.current) return;
+    if (faceRun.current) return;
+    if (!faceOn) {
+      if (demoFace) await runDemo();
+      return;
+    }
     faceRun.current = true;
     setFace('scanning');
     setFaceMsg('Face ID …');
@@ -80,6 +102,9 @@ export function LockScreen() {
       setTimeout(() => setFace((f) => (f === 'fail' ? 'idle' : f)), 1600);
     } catch (e) {
       stopCamera(faceStream.current);
+      faceRun.current = false;
+      // camera blocked or unavailable: fall back to the demo if it is switched on
+      if (demoSetting) return void runDemo();
       setFace('idle');
       setFaceMsg((e as Error).name === 'NotAllowedError' ? 'Kamera nicht erlaubt – tippe für Face ID oder nutze den PIN' : 'Tippe auf das Symbol für Face ID');
     } finally {
@@ -138,6 +163,10 @@ export function LockScreen() {
   const shownAt = useRef(Date.now());
   const onSurface = () => {
     if (Date.now() - shownAt.current < 600) return;
+    if (demoFace) {
+      if (face === 'idle') void scanFace(); // tap → demo Face ID scan → unlocked
+      return;
+    }
     if (hasPin) setEntering(true);
     else unlock();
   };
@@ -273,7 +302,7 @@ export function LockScreen() {
           animate={leaving ? { y: 140, opacity: 0, scale: 0.8 } : { y: 0, opacity: 1, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.55, 0, 0.3, 1] }}
         >
-          {faceOn && !entering && (
+          {(faceOn || demoFace) && !entering && (
             <button
               aria-label="Mit Face ID entsperren"
               className="mb-3 flex flex-col items-center gap-2"
@@ -295,8 +324,13 @@ export function LockScreen() {
           {!entering && (
             <motion.div className="flex items-center gap-1.5 text-[12px] opacity-75" animate={{ opacity: [0.45, 0.9, 0.45] }} transition={{ repeat: Infinity, duration: 2.4 }}>
               {hasPin ? <Lock size={12} /> : <Unlock size={12} />}
-              {hasPin ? 'Tippen, um den PIN einzugeben' : 'Nach oben wischen oder tippen zum Entsperren'}
+              {demoFace ? 'Tippen für Face ID (Demo)' : hasPin ? 'Tippen, um den PIN einzugeben' : 'Nach oben wischen oder tippen zum Entsperren'}
             </motion.div>
+          )}
+          {demoFace && hasPin && !entering && face === 'idle' && (
+            <button className="rounded-full bg-white/15 px-3 py-1 text-[12px] font-medium backdrop-blur" onClick={(e) => (e.stopPropagation(), setEntering(true))}>
+              Mit PIN entsperren
+            </button>
           )}
         </motion.div>
       </div>

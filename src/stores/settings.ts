@@ -71,6 +71,8 @@ export interface SettingsState {
   installedApps: AppId[];
   /** apps that ask for Face ID / PIN before showing their content */
   protectedApps: AppId[];
+  /** Face ID demo: without camera / enrolment the scan is simulated and unlocks (PIN is no longer a barrier) */
+  faceIdDemo: boolean;
   setIsland: (patch: Partial<IslandSettings>) => void;
   set: (patch: Partial<SettingsState>) => void;
   setUser: (patch: Partial<UserProfile>) => void;
@@ -111,6 +113,7 @@ export const defaults = {
   island: DEFAULT_ISLAND,
   installedApps: ['draw', 'terminal', 'clock', 'reminders'] as AppId[],
   protectedApps: [] as AppId[],
+  faceIdDemo: true,
 };
 
 /** Apps that can be uninstalled and installed again from the App-Galerie. */

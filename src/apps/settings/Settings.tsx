@@ -161,7 +161,7 @@ const AVATARS = ['🧑‍💻', '👩‍🚀', '🦊', '🐼', '🤖', '🦄', '
 const AVATAR_COLORS = ['#0a84ff', '#a259ff', '#ff375f', '#ff9f0a', '#30d158', '#40c8e0', '#8e8e93'];
 
 function ProfilePane() {
-  const { user, setUser } = useSettings();
+  const { user, setUser, faceIdDemo, set: setSettings } = useSettings();
   const [name, setName] = useState(user.name);
   const [enroll, setEnroll] = useState(false);
 
@@ -259,6 +259,18 @@ function ProfilePane() {
               {user.faceId ? 'Neu einrichten …' : 'Einrichten …'}
             </button>
           </div>
+        </Row>
+      </Group>
+      <Group title="Face-ID-Demo">
+        <Row
+          label="Face-ID-Demo ohne Kamera"
+          hint={
+            faceIdDemo
+              ? 'An: Ist Face ID nicht eingerichtet oder die Kamera gesperrt (z. B. in der Claude-Ansicht), läuft am Sperrbildschirm und bei geschützten Apps ein simulierter Face-ID-Scan, der entsperrt. Achtung: Dein PIN schützt dann nicht mehr.'
+              : 'Aus: Ohne echtes Face ID wird mit dem PIN entsperrt.'
+          }
+        >
+          <Switch label="Face-ID-Demo" on={faceIdDemo} onChange={(v) => setSettings({ faceIdDemo: v })} />
         </Row>
       </Group>
       <ProtectedAppsGroup />

@@ -6,14 +6,17 @@ import { APPS } from '../os/registry';
 import { AppIcon } from '../os/AppIcon';
 import { useSettings } from '../stores/settings';
 import { useAppLock } from '../stores/appLock';
-import { faceIdSupported, verifyFace } from '../os/faceid';
+import { faceIdSupported, verifyFace, demoFaceScan } from '../os/faceid';
 import { hashPassword } from '../os/utils';
 import { FaceIdHud, type HudState } from './FaceIdHud';
 
 /** Covers a protected app's window until Face ID or the PIN confirms the owner. */
 export function AppLockGate({ appId, windowId }: { appId: AppId; windowId: string }) {
   const user = useSettings((s) => s.user);
-  const faceOn = !!user.faceId && faceIdSupported();
+  const realFace = !!user.faceId && faceIdSupported();
+  const demo = useSettings((s) => s.faceIdDemo) && !realFace;
+  // real Face ID, or the Face ID demo when it is not available
+  const faceOn = realFace || demo;
   const [hud, setHud] = useState<HudState | null>(null);
   const [label, setLabel] = useState('');
   const [pinMode, setPinMode] = useState(!faceOn);
@@ -31,14 +34,18 @@ export function AppLockGate({ appId, windowId }: { appId: AppId; windowId: strin
     setHud('scanning');
     setLabel('Face ID …');
     try {
-      const ok = await verifyFace(video.current, {
-        isCancelled: () => !running.current,
-        onStatus: (s) => setLabel(s === 'looking' ? 'Schau auf das iPad' : s === 'checking' ? 'Wird geprüft …' : 'Face ID …'),
-      });
+      const runReal = () =>
+        verifyFace(video.current!, {
+          isCancelled: () => !running.current,
+          onStatus: (s) => setLabel(s === 'looking' ? 'Schau auf das iPad' : s === 'checking' ? 'Wird geprüft …' : 'Face ID …'),
+        });
+      const runDemo = () => (setLabel('Face ID (Demo) …'), demoFaceScan({ isCancelled: () => !running.current }));
+      // a blocked camera falls back to the demo when it is switched on
+      const ok = demo ? await runDemo() : await runReal().catch((e) => (useSettings.getState().faceIdDemo ? runDemo() : Promise.reject(e)));
       if (!running.current) return;
       if (ok) {
         setHud('success');
-        setLabel('Erkannt');
+        setLabel(demo ? 'Erkannt (Demo)' : 'Erkannt');
         setTimeout(open, 900);
       } else {
         setHud('fail');
