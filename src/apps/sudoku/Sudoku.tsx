@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -70,7 +71,7 @@ const newGame = (level: Level): Game => {
   return { level, puzzle, solution, board: [...puzzle], notes: Array.from({ length: 81 }, () => []), mistakes: 0, started: Date.now(), won: false };
 };
 const useSudoku = create<{ game: Game | null; set: (g: Game) => void }>()(
-  persist((set) => ({ game: null, set: (game) => set({ game }) }), { name: 'aurora.sudoku', storage: createJSONStorage(() => localStorage), partialize: ({ game }) => ({ game }) }),
+  persist((set) => ({ game: null, set: (game) => set({ game }) }), { name: 'aurora.sudoku', storage: createJSONStorage(() => userLocalStorage), partialize: ({ game }) => ({ game }) }),
 );
 
 export default function Sudoku(_: WindowProps) {

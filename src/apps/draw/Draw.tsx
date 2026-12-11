@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Brush, Eraser, Highlighter, Undo2, Redo2, Trash2, Save, FilePlus, PenLine } from 'lucide-react';
 import type { WindowProps } from '../../os/types';
@@ -75,10 +76,10 @@ export default function Draw({ params }: WindowProps) {
    * used "Nur Stift" turns on so a resting hand never draws (fingers still work for the toolbar).
    */
   const penDown = useRef(false);
-  const [penOnly, setPenOnly] = useState(() => localStorage.getItem('aurora.draw.penOnly') === '1');
+  const [penOnly, setPenOnly] = useState(() => userLocalStorage.getItem('aurora.draw.penOnly') === '1');
   const setPen = (v: boolean) => {
     setPenOnly(v);
-    localStorage.setItem('aurora.draw.penOnly', v ? '1' : '0');
+    userLocalStorage.setItem('aurora.draw.penOnly', v ? '1' : '0');
   };
 
   const onDown = (e: React.PointerEvent) => {

@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -77,7 +78,7 @@ const BUILTIN: Recipe[] = [
 ];
 
 const useRecipes = create<{ own: Recipe[]; set: (fn: (r: Recipe[]) => Recipe[]) => void }>()(
-  persist((set) => ({ own: [], set: (fn) => set((s) => ({ own: fn(s.own) })) }), { name: 'aurora.recipes', storage: createJSONStorage(() => localStorage), partialize: ({ own }) => ({ own }) }),
+  persist((set) => ({ own: [], set: (fn) => set((s) => ({ own: fn(s.own) })) }), { name: 'aurora.recipes', storage: createJSONStorage(() => userLocalStorage), partialize: ({ own }) => ({ own }) }),
 );
 
 const fmtAmount = (n: number) => (n === 0 ? '' : n >= 10 ? String(Math.round(n)) : String(Math.round(n * 4) / 4).replace('.', ','));

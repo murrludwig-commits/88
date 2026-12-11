@@ -132,3 +132,20 @@ Testprotokoll Runde 4:
 - 20 neue Apps: 28/28. Alle öffnen fehlerfrei und haben eine Funktionsprüfung, zusätzlich App-Schutz mit PIN, erneute Sperre und Aurora-Sperre.
 - Face ID F1–F5: Einrichten, richtige und fremde Person am Sperrbildschirm, geschützte App per Gesicht geöffnet, fremdes Gesicht abgelehnt mit PIN-Angebot.
 - Ältere Reihen ohne Fehlschlag.
+
+**S – Benutzerkonten.**
+- *Getrennte Speicherbereiche:* Jedes Konto bekommt einen eigenen Bereich. LocalStorage-Schlüssel erhalten die Vorsilbe `u:<id>:`, und jedes Konto hat seine eigene IndexedDB-Datenbank.
+- *Bestehende Daten:* Das erste Konto („main“) nutzt die bisherigen Schlüssel ohne Vorsilbe, deshalb gehören bestehende Daten ohne Umzug zum ersten Konto.
+- *Zentrale Zugriffe:* Alle Apps lesen und schreiben über `os/accounts.ts`, es gibt keinen direkten Zugriff auf `localStorage` oder `idb-keyval` mehr.
+- *Kontowechsel:* Beim Wechsel lädt die Seite im Speicherbereich des anderen Kontos neu und zeigt direkt dessen Sperrbildschirm.
+- *Kontenliste:* Name, Bild und PIN-Hash (gesalzen, PBKDF2) liegen in einer Kontenliste außerhalb der Konten, damit der Sperrbildschirm sie zeigen und prüfen kann.
+- *Rollen:* Administratoren legen Konten an, löschen sie und vergeben Rechte; mindestens ein Administrator bleibt immer bestehen.
+- *Gast:* Der Gastzugang löscht beim Abmelden alles, was der Gast angelegt hat.
+- *Zurücksetzen:* „Alle Daten dieses Kontos entfernen“ betrifft nur das eigene Konto. Administratoren können zusätzlich das ganze iPad zurücksetzen.
+
+**T – Fehlerbehebung PIN festlegen.** „PINs stimmen nicht überein“ erschien auch bei gleicher Eingabe.
+- *Ursache:* Alle Dialoge teilten sich einen Verweis auf das Eingabefeld. Das zweite Fenster („PIN bestätigen“) öffnete, während das erste noch ausblendete. Dessen Abbau leerte den gemeinsamen Verweis, sodass die Bestätigung immer leer zurückkam.
+- *Lösung:* Jeder Dialog verwaltet jetzt seinen eigenen Inhalt. PIN-Abfragen zeigen eine Zahlentastatur und verdeckte Ziffern.
+- *Geprüft* auf emuliertem iPad und iPhone: gleiche PIN wird angenommen, falsche Wiederholung abgelehnt (alter PIN bleibt), Entsperren mit der neuen PIN klappt.
+
+Testprotokoll Runde 5: Konten 12/12 (anlegen, Auswahl am Sperrbildschirm, Wechsel, Datentrennung, Rechte, Gast mit Löschung, Konto löschen samt Daten), PIN 10/10. Ältere Reihen ohne Rückschritt: 28/28, 25/25, 24/24.

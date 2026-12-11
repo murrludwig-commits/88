@@ -3,7 +3,7 @@
  * AES-GCM with a NON-EXTRACTABLE WebCrypto key kept in IndexedDB: page code can use the key, but
  * its bytes can never be read out or exported. Data never leaves the device.
  */
-import { get, set, del } from 'idb-keyval';
+import { kvGet as get, kvSet as set, kvDel as del } from './accounts';
 
 const KEY_ID = 'aurora.vault.aes';
 

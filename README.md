@@ -38,6 +38,7 @@ Selbst gehostet funktionieren Dinge, die in der claude.ai-Vorschau gesperrt sind
 | **iPad** | Touch überall, Wischgesten an den Rändern, langes Drücken = Kontextmenü, Dateien mit dem Finger zwischen Apps ziehen, Apple-Pencil-Druck, externe Tastatur (⌥-Kürzel, ⌘ halten), Safe Areas, Hoch-/Querformat, Split View |
 | **Apps** | Finder, Navigator (echter iframe-Browser), Nachrichten, Kontakte, Karten, Wetter, Notizen, Kalender, Erinnerungen, Uhr, Rechner, Musik, Fotos, Zeichnen, TextEdit, Terminal, Signalpult, Einstellungen, Game Center, Desktop Quest |
 | **Neu (20)** | Passwörter und Tagebuch (verschlüsselt), Kurzbefehle, Übersetzer (Claude), Sprachmemos, Freeform, Gewohnheiten, Haushaltsbuch, Rezepte, Einheiten, Metronom, Klavier, Fokus-Timer, Wasserwaage/Kompass, Aktivitätsanzeige, QR-Code, Sudoku, 2048, Memory, Minen |
+| **Benutzerkonten** | Mehrere Benutzer auf einem iPad mit getrennten Daten, eigenem PIN und Face ID; Auswahl am Sperrbildschirm, Administratoren verwalten Konten, Gastzugang, der beim Abmelden alles löscht |
 | **App-Schutz** | Jede App lässt sich mit Face ID (Ersatz: PIN) schützen – Dock-Symbol lange drücken oder Einstellungen → Benutzerprofil |
 
 ## Tastenkürzel (externe iPad-Tastatur)

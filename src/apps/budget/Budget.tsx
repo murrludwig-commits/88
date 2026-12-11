@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -31,7 +32,7 @@ const useBudget = create<{ txs: Tx[]; set: (fn: (t: Tx[]) => Tx[]) => void }>()(
         set: (fn) => set((s) => ({ txs: fn(s.txs) })),
       };
     },
-    { name: 'aurora.budget', storage: createJSONStorage(() => localStorage), partialize: ({ txs }) => ({ txs }) },
+    { name: 'aurora.budget', storage: createJSONStorage(() => userLocalStorage), partialize: ({ txs }) => ({ txs }) },
   ),
 );
 

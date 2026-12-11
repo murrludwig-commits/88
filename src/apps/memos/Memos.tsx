@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Square, Play, Pause, Trash2, Pencil } from 'lucide-react';
-import { get, set } from 'idb-keyval';
+import { kvGet as get, kvSet as set } from '../../os/accounts';
 import type { WindowProps } from '../../os/types';
 import { uid } from '../../os/utils';
 import { dialogs } from '../../stores/ui';

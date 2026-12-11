@@ -2,6 +2,7 @@
  * Pomodoro (Fokus-Timer) state. Lives outside the app window so a running session keeps counting,
  * shows in the Dynamic Island and rings even when the window is closed (checked by the scheduler).
  */
+import { userLocalStorage } from '../os/accounts';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { useSettings } from './settings';
@@ -27,7 +28,7 @@ const today = () => new Date().toDateString();
 export const usePomodoro = create<PomoState>()(
   persist(
     (set) => ({ phase: 'work', endAt: null, remaining: 25 * 60_000, done: 0, day: today(), lengths: { work: 25, short: 5, long: 15 }, prevFocus: null, set: (p) => set(p) }),
-    { name: 'aurora.pomodoro', storage: createJSONStorage(() => localStorage), partialize: ({ set: _s, ...rest }) => rest },
+    { name: 'aurora.pomodoro', storage: createJSONStorage(() => userLocalStorage), partialize: ({ set: _s, ...rest }) => rest },
   ),
 );
 

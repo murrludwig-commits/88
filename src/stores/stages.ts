@@ -5,6 +5,7 @@
  * be merged into the current group, and a window can be taken out of its group.
  * Implemented on top of the window store: inactive groups are simply minimized windows.
  */
+import { userLocalStorage } from '../os/accounts';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { useWindows } from './windows';
@@ -93,7 +94,7 @@ export const useStages = create<StagesState>()(
         });
       },
     }),
-    { name: 'aurora.stages', storage: createJSONStorage(() => localStorage), partialize: ({ enabled, stages, activeId }) => ({ enabled, stages, activeId }) },
+    { name: 'aurora.stages', storage: createJSONStorage(() => userLocalStorage), partialize: ({ enabled, stages, activeId }) => ({ enabled, stages, activeId }) },
   ),
 );
 

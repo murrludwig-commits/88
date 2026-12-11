@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useRef, useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -28,7 +29,7 @@ const useBoard = create<{ cards: Card[]; set: (fn: (c: Card[]) => Card[]) => voi
       ],
       set: (fn) => set((s) => ({ cards: fn(s.cards) })),
     }),
-    { name: 'aurora.freeform', storage: createJSONStorage(() => localStorage), partialize: ({ cards }) => ({ cards }) },
+    { name: 'aurora.freeform', storage: createJSONStorage(() => userLocalStorage), partialize: ({ cards }) => ({ cards }) },
   ),
 );
 

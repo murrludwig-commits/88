@@ -8,7 +8,7 @@
  * Honest limitation: a normal front camera has no depth sensor, so this is a convenience
  * unlock and not as secure as Apple's Face ID (a photo might fool it). The PIN stays available.
  */
-import { get, set, del } from 'idb-keyval';
+import { kvGet as get, kvSet as set, kvDel as del } from './accounts';
 
 type FaceApi = typeof import('@vladmandic/face-api');
 let api: FaceApi | null = null;

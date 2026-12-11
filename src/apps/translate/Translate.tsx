@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useState } from 'react';
 import { ArrowLeftRight, Copy, Volume2, Loader2, Star, Trash2 } from 'lucide-react';
 import { create } from 'zustand';
@@ -32,7 +33,7 @@ interface Saved {
 const useSaved = create<{ items: Saved[]; add: (s: Saved) => void; remove: (i: number) => void }>()(
   persist((set) => ({ items: [], add: (s) => set((st) => ({ items: [s, ...st.items].slice(0, 50) })), remove: (i) => set((st) => ({ items: st.items.filter((_, j) => j !== i) })) }), {
     name: 'aurora.translate',
-    storage: createJSONStorage(() => localStorage),
+    storage: createJSONStorage(() => userLocalStorage),
     partialize: ({ items }) => ({ items }),
   }),
 );

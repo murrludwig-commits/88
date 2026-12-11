@@ -1,6 +1,6 @@
 import { useStages } from '../stores/stages';
 import { LayoutPanelLeft } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bluetooth, Moon, Sun, Wifi, BellOff, Image as ImageIcon, Settings, Volume2, SunMedium, Play, Pause, SkipForward, SkipBack, X, Music2, Lock } from 'lucide-react';
 import { useUI, useDialogs } from '../stores/ui';
@@ -313,70 +313,94 @@ export function NotificationCenter() {
 
 export function DialogLayer() {
   const cur = useDialogs((d) => d.current);
+  return <AnimatePresence>{cur && <DialogBox key={cur.id} cur={cur} />}</AnimatePresence>;
+}
+
+/**
+ * One dialog with its own input state. (Previously all dialogs shared one input ref: when a second
+ * prompt opened while the first was still fading out, the old input's unmount cleared the shared
+ * ref and the second prompt returned an empty string – "PINs stimmen nicht überein".)
+ */
+function DialogBox({ cur }: { cur: NonNullable<ReturnType<typeof useDialogs.getState>['current']> }) {
   const finish = useDialogs((d) => d.finish);
+  const [value, setValue] = useState(cur.defaultValue ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
 
   useEffect(() => {
-    if (cur?.kind === 'prompt')
-      setTimeout(() => {
-        const el = inputRef.current;
-        if (!el) return;
-        el.focus();
+    if (cur.kind !== 'prompt') return;
+    const t = setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      if (!cur.secure) {
         const dot = el.value.lastIndexOf('.');
         el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
-      }, 60);
+      }
+    }, 60);
+    return () => clearTimeout(t);
   }, [cur]);
 
-  const submit = () => {
-    if (!cur) return;
-    if (cur.kind === 'prompt') finish(inputRef.current?.value ?? '');
-    else finish(true);
+  // finish exactly once, even if Enter and a tap arrive together
+  const close = (v: string | boolean | null) => {
+    if (done.current) return;
+    done.current = true;
+    finish(v);
   };
+  const submit = () => close(cur.kind === 'prompt' ? value : true);
 
   return (
-    <AnimatePresence>
-      {cur && (
-        <motion.div
-          key={cur.id}
-          className="absolute inset-0 z-[9500] flex items-center justify-center bg-black/25"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') finish(cur.kind === 'alert' ? true : null);
-            if (e.key === 'Enter') submit();
-          }}
-        >
-          <motion.div
-            role="alertdialog"
-            aria-label={cur.title}
-            className="glass w-[min(300px,90vw)] rounded-2xl p-5 text-center shadow-[0_30px_80px_rgba(0,0,0,.4)]"
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          >
-            <div className="mx-auto mb-3 flex justify-center text-[var(--text)]">
-              <AuroraLogo size={42} />
-            </div>
-            <div className="text-[14px] font-bold">{cur.title}</div>
-            {cur.message && <div className="muted mt-1.5 text-[12px] leading-snug">{cur.message}</div>}
-            {cur.kind === 'prompt' && <input ref={inputRef} defaultValue={cur.defaultValue} placeholder={cur.placeholder} className="input mt-3 text-center" />}
-            <div className="mt-4 flex gap-2">
-              {cur.kind !== 'alert' && (
-                <button className="btn flex-1" onClick={() => finish(null)}>
-                  Abbrechen
-                </button>
-              )}
-              <button autoFocus={cur.kind !== 'prompt'} className={`btn flex-1 ${cur.danger ? 'btn-danger' : 'btn-primary'}`} onClick={submit}>
-                {cur.confirmLabel ?? 'OK'}
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <motion.div
+      className="absolute inset-0 z-[9500] flex items-center justify-center bg-black/25"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, pointerEvents: 'none' }}
+      transition={{ duration: 0.15 }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close(cur.kind === 'alert' ? true : null);
+        if (e.key === 'Enter') (e.preventDefault(), submit());
+      }}
+    >
+      <motion.div
+        role="alertdialog"
+        aria-label={cur.title}
+        className="glass w-[min(300px,90vw)] rounded-2xl p-5 text-center shadow-[0_30px_80px_rgba(0,0,0,.4)]"
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+      >
+        <div className="mx-auto mb-3 flex justify-center text-[var(--text)]">
+          <AuroraLogo size={42} />
+        </div>
+        <div className="text-[14px] font-bold">{cur.title}</div>
+        {cur.message && <div className="muted mt-1.5 text-[12px] leading-snug">{cur.message}</div>}
+        {cur.kind === 'prompt' && (
+          <input
+            ref={inputRef}
+            value={value}
+            onChange={(e) => setValue(cur.numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
+            placeholder={cur.placeholder}
+            aria-label={cur.placeholder ?? cur.title}
+            type={cur.secure ? 'password' : 'text'}
+            inputMode={cur.numeric ? 'numeric' : undefined}
+            pattern={cur.numeric ? '[0-9]*' : undefined}
+            autoComplete="off"
+            className={`input mt-3 text-center ${cur.secure ? 'tracking-[0.4em]' : ''}`}
+          />
+        )}
+        <div className="mt-4 flex gap-2">
+          {cur.kind !== 'alert' && (
+            <button className="btn flex-1" onClick={() => close(null)}>
+              Abbrechen
+            </button>
+          )}
+          <button autoFocus={cur.kind !== 'prompt'} className={`btn flex-1 ${cur.danger ? 'btn-danger' : 'btn-primary'}`} onClick={submit}>
+            {cur.confirmLabel ?? 'OK'}
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 

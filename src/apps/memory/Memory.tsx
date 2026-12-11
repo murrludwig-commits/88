@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { create } from 'zustand';
@@ -16,7 +17,7 @@ const deal = (pairs: number) => {
   return [...pick, ...pick].map((e, i) => ({ id: i, e })).sort(() => Math.random() - 0.5);
 };
 const useBest = create<{ best: Record<string, number>; set: (k: string, v: number) => void }>()(
-  persist((set) => ({ best: {}, set: (k, v) => set((s) => ({ best: { ...s.best, [k]: v } })) }), { name: 'aurora.memory', storage: createJSONStorage(() => localStorage), partialize: ({ best }) => ({ best }) }),
+  persist((set) => ({ best: {}, set: (k, v) => set((s) => ({ best: { ...s.best, [k]: v } })) }), { name: 'aurora.memory', storage: createJSONStorage(() => userLocalStorage), partialize: ({ best }) => ({ best }) }),
 );
 
 export default function Memory(_: WindowProps) {

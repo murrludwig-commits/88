@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -27,7 +28,7 @@ const useHabits = create<{ habits: Habit[]; set: (fn: (h: Habit[]) => Habit[]) =
       ],
       set: (fn) => set((s) => ({ habits: fn(s.habits) })),
     }),
-    { name: 'aurora.habits', storage: createJSONStorage(() => localStorage), partialize: ({ habits }) => ({ habits }) },
+    { name: 'aurora.habits', storage: createJSONStorage(() => userLocalStorage), partialize: ({ habits }) => ({ habits }) },
   ),
 );
 

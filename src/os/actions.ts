@@ -1,3 +1,4 @@
+import { deleteAllAccounts, activeUserId, GUEST_ID, listAccounts, switchUser } from './accounts';
 import { useFs, TRASH, DESKTOP, type FsNode } from '../stores/fs';
 import { openApp, useWindows } from '../stores/windows';
 import { dialogs, useUI } from '../stores/ui';
@@ -60,12 +61,34 @@ export async function restartSystem() {
 }
 
 export async function eraseEverything() {
-  const ok = await dialogs.confirm('Alle Daten löschen?', {
-    message: 'Dateien, Notizen, Termine, Spielstände, Einstellungen und dein Profil werden unwiderruflich von diesem Gerät entfernt.',
+  const ok = await dialogs.confirm('Alle Daten dieses Kontos löschen?', {
+    message: 'Dateien, Notizen, Termine, Passwörter, Spielstände, Einstellungen und das Profil dieses Kontos werden unwiderruflich entfernt. Andere Benutzer bleiben unberührt.',
     confirmLabel: 'Alles löschen',
     danger: true,
   });
   if (!ok) return;
   await wipeAllData();
   location.reload();
+}
+
+/** Admins only: remove every account and all data from this device. */
+export async function eraseDevice() {
+  const ok = await dialogs.confirm('Ganzes iPad zurücksetzen?', {
+    message: 'Alle Benutzerkonten mit sämtlichen Daten werden von diesem Gerät gelöscht. Danach startet Aurora OS wie neu.',
+    confirmLabel: 'Alles löschen',
+    danger: true,
+  });
+  if (!ok) return;
+  await deleteAllAccounts();
+  location.reload();
+}
+
+/** "Abmelden": leave this account and show the lock screen with the account picker. */
+export function logOut() {
+  if (activeUserId === GUEST_ID) {
+    const next = listAccounts().find((a) => a.role === 'admin') ?? listAccounts().find((a) => a.id !== GUEST_ID);
+    void switchUser(next?.id ?? 'main');
+    return;
+  }
+  lockScreen();
 }

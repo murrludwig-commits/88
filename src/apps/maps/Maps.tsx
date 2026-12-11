@@ -2,6 +2,7 @@
  * Karten: OpenStreetMap tiles via Leaflet (BSD-2). Search uses Nominatim (OpenStreetMap's
  * geocoder) – only on an explicit search, as its usage policy asks. Saved places stay local.
  */
+import { userLocalStorage } from '../../os/accounts';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -37,7 +38,7 @@ export const useMaps = create<MapsState>()(
       remove: (id) => set((s) => ({ saved: s.saved.filter((p) => p.id !== id) })),
       setView: (view) => set({ view }),
     }),
-    { name: 'aurora.maps', storage: createJSONStorage(() => localStorage), partialize: ({ saved, view }) => ({ saved, view }) },
+    { name: 'aurora.maps', storage: createJSONStorage(() => userLocalStorage), partialize: ({ saved, view }) => ({ saved, view }) },
   ),
 );
 

@@ -10,7 +10,8 @@ import { useSplitView, useNow } from '../os/hooks';
 import { MenuList } from './ContextMenu';
 import { AuroraLogo } from '../os/Logo';
 import { BatteryGlyph, useBattery } from '../os/system';
-import { lockScreen, restartSystem } from '../os/actions';
+import { lockScreen, restartSystem, logOut } from '../os/actions';
+import { activeUserId, GUEST_ID } from '../os/accounts';
 import { islandPush } from '../stores/island';
 import { useWidgets } from '../stores/widgets';
 import { FOCUS_LABELS } from '../stores/notifications';
@@ -54,7 +55,7 @@ export function MenuBar() {
         { separator: true },
         { label: 'Bildschirm sperren', shortcut: '⌃⌘Q', onClick: lockScreen },
         { label: 'Neustart …', onClick: restartSystem },
-        { label: `${s.user.name} abmelden …`, onClick: lockScreen },
+        { label: activeUserId === GUEST_ID ? 'Gast abmelden (Daten werden gelöscht)' : `${s.user.name} abmelden …`, onClick: logOut },
       ],
     },
     {

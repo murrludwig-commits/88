@@ -1,5 +1,5 @@
 import { createJSONStorage, type StateStorage } from 'zustand/middleware';
-import { get, set, del, clear, entries } from 'idb-keyval';
+import { kvGet as get, kvSet as set, kvDel as del, kvEntries as entries, userLocalStorage, deleteAccountData, activeUserId } from './accounts';
 
 /** IndexedDB-backed storage for larger data (files, notes, calendar, game saves). */
 const idbStateStorage: StateStorage = {
@@ -13,8 +13,8 @@ const idbStateStorage: StateStorage = {
 };
 
 export const idbStorage = createJSONStorage(() => idbStateStorage);
-/** LocalStorage for small settings. */
-export const localStore = createJSONStorage(() => localStorage);
+/** LocalStorage for small settings (the active account's area). */
+export const localStore = createJSONStorage(() => userLocalStorage);
 
 export const STORAGE_KEYS = {
   settings: 'aurora.settings',
@@ -35,19 +35,14 @@ export async function storageBreakdown(): Promise<Record<string, number>> {
     /* ignore */
   }
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)!;
-      if (k.startsWith('aurora.')) out[k] = new Blob([localStorage.getItem(k) ?? '']).size;
-    }
+    for (const k of userLocalStorage.keys()) out[k] = new Blob([userLocalStorage.getItem(k) as string ?? '']).size;
   } catch {
     /* storage unavailable */
   }
   return out;
 }
 
+/** Erase the active account's data (other accounts stay untouched). */
 export async function wipeAllData() {
-  await clear().catch(() => undefined);
-  Object.keys(localStorage)
-    .filter((k) => k.startsWith('aurora.'))
-    .forEach((k) => localStorage.removeItem(k));
+  await deleteAccountData(activeUserId);
 }

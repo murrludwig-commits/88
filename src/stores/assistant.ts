@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../os/accounts';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { ask, detectBackend, AssistantError, type Backend, type Turn } from '../os/assistant/brain';
@@ -19,7 +20,7 @@ interface AssistantPrefs {
 export const usePrefs = create<AssistantPrefs & { set: (p: Partial<AssistantPrefs>) => void }>()(
   persist((set) => ({ speakReplies: true, rate: 1, thorough: false, webSearch: true, set: (p) => set(p) }), {
     name: 'aurora.assistant',
-    storage: createJSONStorage(() => localStorage),
+    storage: createJSONStorage(() => userLocalStorage),
     partialize: ({ speakReplies, rate, thorough, webSearch }) => ({ speakReplies, rate, thorough, webSearch }),
   }),
 );

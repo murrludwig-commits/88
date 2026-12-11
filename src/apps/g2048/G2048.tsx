@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -68,7 +69,7 @@ interface S {
 const use2048 = create<S>()(
   persist((set) => ({ board: fresh(), score: 0, best: 0, prev: null, won: false, set: (p) => set(p) }), {
     name: 'aurora.2048',
-    storage: createJSONStorage(() => localStorage),
+    storage: createJSONStorage(() => userLocalStorage),
     partialize: ({ set: _s, ...rest }) => rest,
   }),
 );

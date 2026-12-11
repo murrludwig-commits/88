@@ -1,4 +1,5 @@
 import { FaceIdHud } from './FaceIdHud';
+import { listAccounts, switchUser, activeUserId } from '../os/accounts';
 import { useEffect, useRef, useState } from 'react';
 import { FaceIdGlyph, type FaceIdState } from './FaceIdGlyph';
 import { faceIdSupported, stopCamera, verifyFace } from '../os/faceid';
@@ -298,6 +299,9 @@ export function LockScreen() {
           )}
         </motion.div>
       </div>
+      {/* other accounts on this iPad – tap to switch */}
+      {!leaving && <AccountPicker />}
+
       {/* Face ID HUD in the centre while scanning */}
       <AnimatePresence>
         {face !== 'idle' && !entering && !leaving && (
@@ -373,5 +377,48 @@ function UnlockBurst() {
         </svg>
       </motion.div>
     </div>
+  );
+}
+
+function AccountPicker() {
+  const [accounts, setAccounts] = useState(listAccounts);
+  useEffect(() => {
+    const on = () => setAccounts(listAccounts());
+    window.addEventListener('aurora-accounts', on);
+    return () => window.removeEventListener('aurora-accounts', on);
+  }, []);
+  if (accounts.length < 2) return null;
+  const sorted = [...accounts].sort((a, b) => (a.role === 'guest' ? 1 : b.role === 'guest' ? -1 : a.created - b.created));
+  return (
+    <motion.div
+      className="absolute bottom-[5vh] left-5 flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto"
+      initial={{ opacity: 0, x: -20 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.3 }}
+      onClick={(e) => e.stopPropagation()}
+      data-testid="account-picker"
+    >
+      <div className="px-2 text-[11px] font-semibold uppercase tracking-wide text-white/60">Benutzer</div>
+      {sorted.map((a) => {
+        const me = a.id === activeUserId;
+        return (
+          <button
+            key={a.id}
+            aria-label={me ? `${a.name} (angemeldet)` : `Zu ${a.name} wechseln`}
+            className={`flex items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left transition ${me ? 'bg-white/25' : 'bg-white/10 active:bg-white/30'}`}
+            style={{ backdropFilter: 'blur(20px)' }}
+            onClick={() => !me && void switchUser(a.id)}
+          >
+            <span className="flex size-9 items-center justify-center rounded-full text-[18px] ring-2 ring-white/30" style={{ background: a.avatarColor }}>
+              {a.avatar}
+            </span>
+            <span className="min-w-0">
+              <span className="block max-w-[150px] truncate text-[13px] font-semibold">{a.name}</span>
+              <span className="block text-[11px] text-white/65">{me ? 'Angemeldet' : a.role === 'guest' ? 'Gastzugang' : a.passwordHash ? (a.faceId ? 'PIN · Face ID' : 'PIN') : 'Ohne PIN'}</span>
+            </span>
+          </button>
+        );
+      })}
+    </motion.div>
   );
 }

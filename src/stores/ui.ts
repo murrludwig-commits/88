@@ -32,7 +32,18 @@ interface UIState {
 }
 
 export const useUI = create<UIState>()((set) => ({
-  phase: 'boot',
+  // after switching accounts the page reloads straight to the new account's lock screen
+  phase: (() => {
+    try {
+      if (sessionStorage.getItem('aurora.skipBoot')) {
+        sessionStorage.removeItem('aurora.skipBoot');
+        return 'locked';
+      }
+    } catch {
+      /* ignore */
+    }
+    return 'boot';
+  })() as SessionPhase,
   launchpadOpen: false,
   spotlightOpen: false,
   notificationCenterOpen: false,
@@ -60,6 +71,10 @@ export interface DialogRequest {
   placeholder?: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** prompt: hide the typed characters (PINs) */
+  secure?: boolean;
+  /** prompt: digits only, numeric keypad on iPad/iPhone */
+  numeric?: boolean;
   resolve: (v: string | boolean | null) => void;
 }
 
@@ -84,7 +99,7 @@ export const useDialogs = create<DialogState>()((set, get) => ({
 
 let dialogId = 0;
 export const dialogs = {
-  prompt: (title: string, opts: { message?: string; defaultValue?: string; placeholder?: string; confirmLabel?: string } = {}) =>
+  prompt: (title: string, opts: { message?: string; defaultValue?: string; placeholder?: string; confirmLabel?: string; secure?: boolean; numeric?: boolean } = {}) =>
     new Promise<string | null>((resolve) =>
       useDialogs.getState().push({ id: ++dialogId, kind: 'prompt', title, ...opts, resolve: (v) => resolve(typeof v === 'string' ? v : null) }),
     ),

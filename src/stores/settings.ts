@@ -1,3 +1,4 @@
+import { activeUserId, currentAccount, listAccounts, upsertAccount, GUEST_ID, userLocalStorage } from '../os/accounts';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { localStore, STORAGE_KEYS } from '../os/storage';
@@ -81,7 +82,10 @@ export interface SettingsState {
 
 export const DEFAULT_PINNED: AppId[] = ['finder', 'safari', 'messages', 'notes', 'calendar', 'music', 'photos', 'signalpult', 'quest', 'settings'];
 
-const defaults = {
+/** true when this account has never saved settings (new account, fresh guest) */
+const freshAccount = userLocalStorage.getItem('aurora.settings') === null;
+
+export const defaults = {
   theme: 'auto' as ThemeMode,
   accent: '#0a84ff',
   wallpaper: 'dynamic',
@@ -97,7 +101,7 @@ const defaults = {
   desktopApps: ['finder', 'signalpult', 'quest', 'gamecenter'] as AppId[],
   desktopSort: 'manual' as const,
   iconPositions: {},
-  user: { name: 'Gast', avatar: '🧑‍💻', avatarColor: '#0a84ff', passwordHash: null, salt: null },
+  user: { name: 'Benutzer', avatar: '🧑‍💻', avatarColor: '#0a84ff', passwordHash: null, salt: null },
   wifiOn: true,
   bluetoothOn: true,
   volume: 60,
@@ -162,3 +166,27 @@ export const useSettings = create<SettingsState>()(
     },
   ),
 );
+
+/* Keep this account's entry in the account list (name, picture, PIN hash) in step with the profile. */
+function syncAccount() {
+  const u = useSettings.getState().user;
+  const existing = currentAccount();
+  upsertAccount({
+    id: activeUserId,
+    name: u.name,
+    avatar: u.avatar,
+    avatarColor: u.avatarColor,
+    salt: u.salt,
+    passwordHash: u.passwordHash,
+    faceId: !!u.faceId,
+    role: existing?.role ?? (activeUserId === GUEST_ID ? 'guest' : listAccounts().some((a) => a.role === 'admin') ? 'standard' : 'admin'),
+    created: existing?.created ?? Date.now(),
+  });
+}
+// a new account starts with the name and picture it was created with
+const registered = currentAccount();
+if (freshAccount && registered) {
+  useSettings.getState().setUser({ name: registered.name, avatar: registered.avatar, avatarColor: registered.avatarColor, passwordHash: registered.passwordHash, salt: registered.salt, faceId: false });
+}
+syncAccount();
+useSettings.subscribe((s, p) => s.user !== p.user && syncAccount());

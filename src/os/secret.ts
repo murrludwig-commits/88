@@ -6,7 +6,7 @@
  * - "Nur diese Sitzung" keeps the API key in memory only and stores nothing.
  * The API key is sent only to api.anthropic.com.
  */
-import { get, set, del } from 'idb-keyval';
+import { kvGet as get, kvSet as set, kvDel as del } from './accounts';
 
 const KEY_ID = 'aurora.secret.aes';
 const DATA_ID = 'aurora.secret.apikey';

@@ -1,3 +1,6 @@
+import { Users, UserPlus, ShieldCheck as ShieldIcon } from 'lucide-react';
+import { listAccounts, saveAccounts, upsertAccount, switchUser, deleteAccountData, activeUserId, isAdmin, GUEST_ID, type Account, type Role } from '../../os/accounts';
+import { eraseDevice } from '../../os/actions';
 import { useEffect, useState } from 'react';
 import { User, Palette, Image as ImageIcon, PanelBottom, Monitor, Sparkles, HardDrive, Info, RotateCcw, Lock, Check, ChevronLeft, Search } from 'lucide-react';
 import type { WindowProps, AppId } from '../../os/types';
@@ -35,10 +38,11 @@ import { useAssistant, usePrefs } from '../../stores/assistant';
 import { saveApiKey, hasStoredApiKey, forgetApiKey, loadApiKey, maskKey } from '../../os/secret';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
-type Pane = 'profile' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Pane = 'profile' | 'users' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
 
 const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string }[] = [
   { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93' },
+  { id: 'users', label: 'Benutzer & Konten', icon: Users, color: '#5e5ce6' },
   { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff' },
   { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000' },
   { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff' },
@@ -120,6 +124,7 @@ export default function Settings({ params }: WindowProps) {
             <h1 className="text-[20px] font-bold">{PANES.find((p) => p.id === pane)?.label}</h1>
           </div>
           {pane === 'profile' && <ProfilePane />}
+          {pane === 'users' && <UsersPane />}
           {pane === 'ipad' && <IPadPane />}
           {pane === 'island' && <IslandPane />}
           {pane === 'assistant' && <AssistantPane />}
@@ -161,10 +166,10 @@ function ProfilePane() {
   const [enroll, setEnroll] = useState(false);
 
   const setPin = async () => {
-    const pin = await dialogs.prompt('PIN festlegen', { message: '4–8 Ziffern. Der PIN wird nur als gesalzener Hash (PBKDF2) lokal gespeichert.', placeholder: 'PIN', confirmLabel: 'Weiter' });
+    const pin = await dialogs.prompt('PIN festlegen', { message: '4–8 Ziffern. Der PIN wird nur als gesalzener Hash (PBKDF2) lokal gespeichert.', placeholder: 'PIN', confirmLabel: 'Weiter', secure: true, numeric: true });
     if (pin === null) return;
     if (!/^\d{4,8}$/.test(pin)) return dialogs.alert('Ungültiger PIN', 'Der PIN muss aus 4 bis 8 Ziffern bestehen.');
-    const confirm = await dialogs.prompt('PIN bestätigen', { placeholder: 'PIN wiederholen', confirmLabel: 'Festlegen' });
+    const confirm = await dialogs.prompt('PIN bestätigen', { placeholder: 'PIN wiederholen', confirmLabel: 'Festlegen', secure: true, numeric: true });
     if (confirm !== pin) return dialogs.alert('PINs stimmen nicht überein');
     const salt = uid('salt');
     setUser({ salt, passwordHash: await hashPassword(pin, salt) });
@@ -786,7 +791,14 @@ function ResetPane() {
         </Row>
       </Group>
       <Group title="Alles löschen">
-        <Row label="Alle Daten von diesem Gerät entfernen" hint="Datenschutz: entfernt sämtliche lokal gespeicherten Daten">
+        {isAdmin() && (
+          <Row label="Ganzes iPad zurücksetzen" hint="Löscht alle Benutzerkonten mit sämtlichen Daten – nur für Administratoren">
+            <button className="btn btn-danger" onClick={eraseDevice}>
+              Alle Benutzer löschen …
+            </button>
+          </Row>
+        )}
+        <Row label="Alle Daten dieses Kontos entfernen" hint="Datenschutz: entfernt alles, was dieses Konto gespeichert hat – andere Benutzer bleiben">
           <button className="btn btn-danger" onClick={eraseEverything}>
             Alles löschen …
           </button>
@@ -948,5 +960,141 @@ function ProtectedAppsGroup() {
         ))}
       </div>
     </Group>
+  );
+}
+
+function UsersPane() {
+  const [accounts, setAccounts] = useState<Account[]>(listAccounts);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: '', avatar: AVATARS[1], color: AVATAR_COLORS[1], role: 'standard' as Role });
+  const admin = isAdmin();
+  useEffect(() => {
+    const on = () => setAccounts(listAccounts());
+    window.addEventListener('aurora-accounts', on);
+    return () => window.removeEventListener('aurora-accounts', on);
+  }, []);
+  const people = accounts.filter((a) => a.role !== 'guest');
+  const guestOn = accounts.some((a) => a.id === GUEST_ID);
+  const admins = accounts.filter((a) => a.role === 'admin').length;
+
+  const create = () => {
+    const name = draft.name.trim();
+    if (!name) return;
+    const a: Account = { id: uid('u'), name, avatar: draft.avatar, avatarColor: draft.color, role: draft.role, salt: null, passwordHash: null, faceId: false, created: Date.now() };
+    upsertAccount(a);
+    setAdding(false);
+    setDraft({ name: '', avatar: AVATARS[1], color: AVATAR_COLORS[1], role: 'standard' });
+    notify({ title: 'Benutzer angelegt', body: `${name} kann sich jetzt am Sperrbildschirm anmelden und dort einen eigenen PIN festlegen.`, appId: 'settings' });
+  };
+  const remove = async (a: Account) => {
+    const ok = await dialogs.confirm(`„${a.name}“ löschen?`, { message: 'Das Konto und alle seine Daten (Dateien, Notizen, Passwörter, Spielstände, Einstellungen) werden unwiderruflich gelöscht.', confirmLabel: 'Konto löschen', danger: true });
+    if (!ok) return;
+    await deleteAccountData(a.id);
+    saveAccounts(listAccounts().filter((x) => x.id !== a.id));
+    islandPush({ kind: 'system', icon: '🗑️', title: `${a.name} gelöscht` });
+  };
+  const setRole = (a: Account, role: Role) => upsertAccount({ ...a, role });
+  const toggleGuest = async (on: boolean) => {
+    if (on) upsertAccount({ id: GUEST_ID, name: 'Gast', avatar: '👤', avatarColor: '#8e8e93', role: 'guest', salt: null, passwordHash: null, created: Date.now() });
+    else {
+      await deleteAccountData(GUEST_ID);
+      saveAccounts(listAccounts().filter((x) => x.id !== GUEST_ID));
+    }
+  };
+
+  return (
+    <>
+      <Group title={`Benutzer auf diesem iPad (${people.length})`}>
+        {people.map((a) => {
+          const me = a.id === activeUserId;
+          return (
+            <div key={a.id} className="flex items-center gap-3 border-b border-[var(--border)] px-3 py-2.5 last:border-0" data-testid="account-row">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-[20px]" style={{ background: a.avatarColor }}>
+                {a.avatar}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 truncate text-[14px] font-semibold">
+                  {a.name}
+                  {me && <span className="rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-semibold text-white">Du</span>}
+                </div>
+                <div className="muted text-[12px]">
+                  {a.role === 'admin' ? 'Administrator' : 'Standard'} · {a.passwordHash ? (a.faceId ? 'PIN und Face ID' : 'PIN') : 'kein PIN'}
+                </div>
+              </div>
+              {admin && !me && (
+                <>
+                  <button
+                    className="btn !h-8"
+                    title="Administratoren dürfen Benutzer verwalten"
+                    disabled={a.role === 'admin' && admins <= 1}
+                    onClick={() => setRole(a, a.role === 'admin' ? 'standard' : 'admin')}
+                  >
+                    <ShieldIcon size={13} /> {a.role === 'admin' ? 'Admin entziehen' : 'Zum Admin'}
+                  </button>
+                  <button className="btn !h-8 !text-[#ff3b30]" onClick={() => void remove(a)}>
+                    Löschen
+                  </button>
+                </>
+              )}
+              {!me && (
+                <button className="btn btn-primary !h-8" onClick={() => void switchUser(a.id)}>
+                  Wechseln
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {admin &&
+          (adding ? (
+            <div className="flex flex-col gap-2 border-t border-[var(--border)] p-3">
+              <input className="input" autoFocus placeholder="Name" aria-label="Name des neuen Benutzers" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && create()} />
+              <div className="flex flex-wrap gap-1.5">
+                {AVATARS.map((av) => (
+                  <button key={av} aria-label={`Bild ${av}`} className={`flex size-9 items-center justify-center rounded-full text-[18px] ${draft.avatar === av ? 'ring-2 ring-[var(--accent)]' : ''}`} style={{ background: draft.color }} onClick={() => setDraft({ ...draft, avatar: av })}>
+                    {av}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1.5">
+                {AVATAR_COLORS.map((c) => (
+                  <button key={c} aria-label={`Farbe ${c}`} className="size-7 rounded-full" style={{ background: c, outline: draft.color === c ? '2px solid var(--accent)' : 'none', outlineOffset: 2 }} onClick={() => setDraft({ ...draft, color: c })} />
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="segmented">
+                  <button className={draft.role === 'standard' ? 'on' : ''} onClick={() => setDraft({ ...draft, role: 'standard' })}>
+                    Standard
+                  </button>
+                  <button className={draft.role === 'admin' ? 'on' : ''} onClick={() => setDraft({ ...draft, role: 'admin' })}>
+                    Administrator
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <button className="btn" onClick={() => setAdding(false)}>
+                    Abbrechen
+                  </button>
+                  <button className="btn btn-primary" disabled={!draft.name.trim()} onClick={create}>
+                    Anlegen
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <button className="flex w-full items-center gap-2 border-t border-[var(--border)] px-3 py-2.5 text-[14px] text-[var(--accent)]" onClick={() => setAdding(true)}>
+              <UserPlus size={16} /> Benutzer hinzufügen …
+            </button>
+          ))}
+      </Group>
+      <Group title="Gastzugang">
+        <Row label="Gäste dürfen Aurora OS benutzen" hint="Ein Gast bekommt ein leeres Konto ohne PIN. Beim Abmelden wird alles gelöscht, was der Gast gemacht hat.">
+          <Switch label="Gastzugang" on={guestOn} onChange={(v) => admin && void toggleGuest(v)} />
+        </Row>
+      </Group>
+      <div className="muted px-1 text-[12px] leading-snug">
+        {admin
+          ? 'Jedes Konto hat getrennte Daten: Dateien, Notizen, Kalender, Passwörter, Tagebuch, Spielstände und Einstellungen. Neue Benutzer legen ihren PIN und Face ID beim ersten Anmelden selbst fest (Einstellungen → Benutzerprofil). Benutzer wechselst du am Sperrbildschirm.'
+          : 'Nur Administratoren können Benutzer anlegen oder löschen. Benutzer wechselst du am Sperrbildschirm.'}
+      </div>
+    </>
   );
 }

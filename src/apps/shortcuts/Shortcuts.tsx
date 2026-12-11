@@ -1,3 +1,4 @@
+import { userLocalStorage } from '../../os/accounts';
 import { useState } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -62,7 +63,7 @@ export const useShortcuts = create<{ items: Shortcut[]; set: (items: Shortcut[])
       ],
       set: (items) => set({ items }),
     }),
-    { name: 'aurora.shortcuts', storage: createJSONStorage(() => localStorage), partialize: ({ items }) => ({ items }) },
+    { name: 'aurora.shortcuts', storage: createJSONStorage(() => userLocalStorage), partialize: ({ items }) => ({ items }) },
   ),
 );
 

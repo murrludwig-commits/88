@@ -3,6 +3,7 @@
  * places are sent. Where the network is blocked (e.g. inside the claude.ai viewer) the app falls
  * back to clearly labelled demo data, so nothing breaks.
  */
+import { userLocalStorage } from '../os/accounts';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { uid, toDateKey } from '../os/utils';
@@ -169,7 +170,7 @@ export const useWeather = create<WeatherState>()(
     }),
     {
       name: 'aurora.weather',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => userLocalStorage),
       partialize: ({ places, selected, liveData }) => ({ places, selected, liveData }),
     },
   ),
