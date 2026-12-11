@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@vladmandic/face-api": "^1.7.15",
     "framer-motion": "^15.0.2",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.90.0",

@@ -36,6 +36,8 @@ export interface UserProfile {
   avatar: string; // emoji
   avatarColor: string;
   passwordHash: string | null;
+  /** Face ID-like unlock enabled (descriptor lives in IndexedDB, see os/faceid.ts) */
+  faceId?: boolean;
   salt: string | null;
 }
 

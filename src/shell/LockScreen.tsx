@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { FaceIdGlyph, type FaceIdState } from './FaceIdGlyph';
+import { faceIdSupported, loadFace, loadFaceModels, startCamera, stopCamera, sampleFace, distance, MATCH_THRESHOLD } from '../os/faceid';
 import { motion, useAnimationControls } from 'framer-motion';
 import { ArrowRight, Delete, Lock, Unlock, Music2, Pause, Play, SkipForward } from 'lucide-react';
 import { useSettings } from '../stores/settings';
@@ -26,10 +28,72 @@ export function LockScreen() {
   const [checking, setChecking] = useState(false);
   const shake = useAnimationControls();
 
-  const unlock = () => {
+  const unlock = (via?: 'face') => {
     useUI.getState().setPhase('desktop');
-    islandPush({ kind: 'system', icon: '🔓', title: `Willkommen, ${user.name}`, body: 'Entsperrt' });
+    islandPush({ kind: 'system', icon: via === 'face' ? '🙂' : '🔓', title: `Willkommen, ${user.name}`, body: via === 'face' ? 'Mit Face ID entsperrt' : 'Entsperrt' });
   };
+
+  /* ---------- Face ID ---------- */
+  const faceOn = hasPin && !!user.faceId && faceIdSupported();
+  const [face, setFace] = useState<FaceIdState>('idle');
+  const [faceMsg, setFaceMsg] = useState('');
+  const faceVideo = useRef<HTMLVideoElement>(null);
+  const faceStream = useRef<MediaStream | null>(null);
+  const faceRun = useRef(false);
+  const faceFails = useRef(0);
+
+  const scanFace = async () => {
+    if (!faceOn || faceRun.current) return;
+    faceRun.current = true;
+    setFace('scanning');
+    setFaceMsg('Face ID …');
+    try {
+      const stored = await loadFace();
+      if (!stored) throw new Error('nicht eingerichtet');
+      await loadFaceModels();
+      faceStream.current = await startCamera(faceVideo.current!);
+      const until = Date.now() + 6000;
+      let matched = false;
+      while (faceRun.current && Date.now() < until) {
+        const s = await sampleFace(faceVideo.current!).catch(() => null);
+        if (s && distance(s.descriptor, stored) < MATCH_THRESHOLD) {
+          matched = true;
+          break;
+        }
+        setFaceMsg(s ? 'Gesicht wird geprüft …' : 'Schau auf das iPad');
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      stopCamera(faceStream.current);
+      if (!faceRun.current) return;
+      if (matched) {
+        setFace('success');
+        setFaceMsg('Erkannt');
+        setTimeout(() => unlock('face'), 750);
+        return;
+      }
+      faceFails.current += 1;
+      setFace('fail');
+      setFaceMsg(faceFails.current >= 3 ? 'Face ID nicht erkannt – bitte PIN eingeben' : 'Nicht erkannt – tippe auf das Symbol für einen neuen Versuch');
+      if (faceFails.current >= 3) setEntering(true);
+    } catch (e) {
+      stopCamera(faceStream.current);
+      setFace('idle');
+      setFaceMsg((e as Error).name === 'NotAllowedError' ? 'Kamera nicht erlaubt – tippe für Face ID oder nutze den PIN' : 'Tippe auf das Symbol für Face ID');
+    } finally {
+      faceRun.current = false;
+    }
+  };
+
+  // start scanning as soon as the lock screen appears (like raising an iPad)
+  useEffect(() => {
+    if (!faceOn) return;
+    const t = setTimeout(() => void scanFace(), 500);
+    return () => {
+      clearTimeout(t);
+      faceRun.current = false;
+      stopCamera(faceStream.current);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tryPin = async (value: string) => {
     if (!user.salt || checking) return;
@@ -168,6 +232,21 @@ export function LockScreen() {
         )}
 
         <div className="absolute bottom-[6vh] flex flex-col items-center gap-2">
+          {faceOn && !entering && (
+            <button
+              aria-label="Mit Face ID entsperren"
+              className="mb-3 flex flex-col items-center gap-2"
+              onClick={(e) => {
+                e.stopPropagation();
+                void scanFace();
+              }}
+            >
+              <FaceIdGlyph state={face} size={64} />
+              <span className="min-h-[18px] text-[13px] font-medium opacity-85">{faceMsg}</span>
+            </button>
+          )}
+          {/* hidden camera feed for Face ID – frames are only analysed in memory, never stored */}
+          <video ref={faceVideo} className="hidden" playsInline muted />
           <div className="flex h-14 w-14 items-center justify-center rounded-full text-[28px] shadow-lg ring-2 ring-white/40" style={{ background: user.avatarColor }}>
             {user.avatar}
           </div>

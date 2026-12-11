@@ -23,6 +23,9 @@ import { FOCUS_LABELS, notify } from '../../stores/notifications';
 import { DEFAULT_ISLAND } from '../../stores/settings';
 import type { FocusMode } from '../../os/events';
 import { ArrowUp, ArrowDown, Tablet } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { FaceEnroll } from '../../shell/FaceEnroll';
+import { deleteFace } from '../../os/faceid';
 import { toggleBrowserFullscreen, useBrowserFullscreen, isStandalone } from '../../os/fullscreen';
 import { SHORTCUTS, EXTRA_SHORTCUTS } from '../../os/shortcuts';
 import { useViewport, safeArea } from '../../os/hooks';
@@ -148,6 +151,7 @@ const AVATAR_COLORS = ['#0a84ff', '#a259ff', '#ff375f', '#ff9f0a', '#30d158', '#
 function ProfilePane() {
   const { user, setUser } = useSettings();
   const [name, setName] = useState(user.name);
+  const [enroll, setEnroll] = useState(false);
 
   const setPin = async () => {
     const pin = await dialogs.prompt('PIN festlegen', { message: '4–8 Ziffern. Der PIN wird nur als gesalzener Hash (PBKDF2) lokal gespeichert.', placeholder: 'PIN', confirmLabel: 'Weiter' });
@@ -216,7 +220,36 @@ function ProfilePane() {
             </button>
           </div>
         </Row>
+        <Row
+          label="Face ID"
+          hint={
+            !user.passwordHash
+              ? 'Lege zuerst einen PIN fest – er bleibt die Alternative zu Face ID'
+              : user.faceId
+                ? 'Aktiv – Entsperren mit deinem Gesicht'
+                : 'Mit dem Gesicht entsperren (Kamera, läuft nur auf diesem iPad)'
+          }
+        >
+          <div className="flex gap-2">
+            {user.faceId && (
+              <button
+                className="btn"
+                onClick={async () => {
+                  await deleteFace();
+                  setUser({ faceId: false });
+                  notify({ title: 'Face ID entfernt', body: 'Das gespeicherte Gesichtsmuster wurde gelöscht.', appId: 'settings', priority: 'low' });
+                }}
+              >
+                Entfernen
+              </button>
+            )}
+            <button className="btn btn-primary" disabled={!user.passwordHash} onClick={() => setEnroll(true)}>
+              {user.faceId ? 'Neu einrichten …' : 'Einrichten …'}
+            </button>
+          </div>
+        </Row>
       </Group>
+      <AnimatePresence>{enroll && <FaceEnroll onClose={() => setEnroll(false)} />}</AnimatePresence>
     </>
   );
 }
