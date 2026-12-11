@@ -3,6 +3,7 @@
  * Each source derives Activity records from the real state of its app (music engine,
  * clock store, downloads, game, calendar), so the island always shows true OS state.
  */
+import { usePomodoro, pomodoroLeft, finishPhase, POMO_LABEL } from '../stores/pomodoro';
 import { useActivities, FOCUS_BOOST, type Activity, type ActivityType } from '../stores/activities';
 import { useSettings } from '../stores/settings';
 import { useMusic, TRACKS, trackLength } from '../stores/music';
@@ -132,6 +133,31 @@ function build(): Activity[] {
             { id: 'reset', label: 'Zurücksetzen', icon: 'reset', run: () => useClock.getState().swReset() },
             { id: 'start', label: 'Start', icon: 'play', run: () => useClock.getState().swStart(), primary: true },
           ],
+    });
+  }
+
+  /* Fokus-Timer (Pomodoro) */
+  const pomo = usePomodoro.getState();
+  if (show.timer && pomo.endAt) {
+    const rem = pomodoroLeft(pomo);
+    const total = pomo.lengths[pomo.phase] * 60_000;
+    out.push({
+      id: 'pomodoro',
+      type: 'timer',
+      title: `🍅 ${POMO_LABEL[pomo.phase]}`,
+      subtitle: `Endet um ${new Date(pomo.endAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
+      badge: fmtDuration(rem + 999),
+      icon: 'timer',
+      appId: 'pomodoro',
+      status: 'running',
+      progress: total ? rem / total : 0,
+      startTime: now,
+      priority: prio('timer') + 1,
+      closable: false,
+      actions: [
+        { id: 'pause', label: 'Pause', icon: 'pause', run: () => usePomodoro.getState().set({ endAt: null, remaining: pomodoroLeft(usePomodoro.getState()) }), primary: true },
+        { id: 'next', label: 'Überspringen', icon: 'next', run: () => finishPhase() },
+      ],
     });
   }
 
@@ -283,7 +309,7 @@ export function syncActivities() {
 export function initActivitySources() {
   syncActivities();
   const iv = window.setInterval(syncActivities, 500);
-  const unsubs = [useMusic.subscribe(syncActivities), useClock.subscribe(syncActivities), useDownloads.subscribe(syncActivities), useSettings.subscribe(syncActivities), useWebLoads.subscribe(syncActivities)];
+  const unsubs = [useMusic.subscribe(syncActivities), useClock.subscribe(syncActivities), useDownloads.subscribe(syncActivities), useSettings.subscribe(syncActivities), useWebLoads.subscribe(syncActivities), usePomodoro.subscribe(syncActivities)];
   return () => {
     clearInterval(iv);
     unsubs.forEach((u) => u());

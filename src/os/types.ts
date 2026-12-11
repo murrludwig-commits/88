@@ -20,7 +20,27 @@ export type AppId =
   | 'messages'
   | 'contacts'
   | 'maps'
-  | 'weather';
+  | 'weather'
+  | 'passwords'
+  | 'journal'
+  | 'shortcuts'
+  | 'translate'
+  | 'memos'
+  | 'freeform'
+  | 'habits'
+  | 'budget'
+  | 'recipes'
+  | 'units'
+  | 'metronome'
+  | 'piano'
+  | 'pomodoro'
+  | 'level'
+  | 'activity'
+  | 'qrcode'
+  | 'sudoku'
+  | 'g2048'
+  | 'memory'
+  | 'mines';
 
 export type AppCategory = 'Produktivität' | 'Dienstprogramme' | 'Spiele' | 'System' | 'Internet' | 'Unterhaltung';
 

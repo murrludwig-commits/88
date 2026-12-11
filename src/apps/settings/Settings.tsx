@@ -256,6 +256,7 @@ function ProfilePane() {
           </div>
         </Row>
       </Group>
+      <ProtectedAppsGroup />
       <AnimatePresence>{enroll && <FaceEnroll onClose={() => setEnroll(false)} />}</AnimatePresence>
     </>
   );
@@ -921,4 +922,31 @@ function AssistantPane() {
 function StagesSwitch() {
   const on = useStages((s) => s.enabled);
   return <Switch label="Fenstergruppen" on={on} onChange={(v) => useStages.getState().setEnabled(v)} />;
+}
+
+function ProtectedAppsGroup() {
+  const s = useSettings();
+  const hasPin = !!s.user.passwordHash;
+  return (
+    <Group title="Mit Face ID geschützte Apps">
+      <div className="muted px-3 pt-2.5 text-[12px] leading-snug">
+        {hasPin
+          ? `Geschützte Apps zeigen ihren Inhalt erst nach Face ID${s.user.faceId ? '' : ' (noch nicht eingerichtet – bis dahin per PIN)'}. Sie sperren sich wieder, wenn das iPad gesperrt oder das Fenster geschlossen wird. Aurora kann ihre Daten nur lesen, solange die App entsperrt offen ist.`
+          : 'Lege zuerst oben einen PIN fest – er bleibt die Alternative zu Face ID.'}
+      </div>
+      <div className="grid grid-cols-2 gap-x-4 p-2 max-sm:grid-cols-1">
+        {APP_LIST.filter((a) => a.id !== 'settings').map((a) => (
+          <label key={a.id} className={`flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 ${hasPin ? '' : 'opacity-50'}`}>
+            <AppIcon spec={a.icon} size={26} />
+            <span className="min-w-0 flex-1 truncate text-[13px]">{a.name}</span>
+            <Switch
+              label={`${a.name} schützen`}
+              on={s.protectedApps.includes(a.id)}
+              onChange={(v) => hasPin && s.set({ protectedApps: v ? [...s.protectedApps, a.id] : s.protectedApps.filter((x) => x !== a.id) })}
+            />
+          </label>
+        ))}
+      </div>
+    </Group>
+  );
 }

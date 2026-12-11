@@ -1,3 +1,4 @@
+import { toggleProtected, canProtect } from '../stores/appLock';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from 'framer-motion';
 import { useSettings, isInstalled } from '../stores/settings';
@@ -164,6 +165,10 @@ export function Dock() {
       { label: APPS[id].single && own.length ? 'Anzeigen' : 'Neues Fenster', onClick: () => openApp(id) },
       { label: pinned ? 'Aus dem Dock entfernen' : 'Im Dock behalten', onClick: () => (pinned ? s.unpinApp(id) : s.pinApp(id)) },
       { label: 'Zum Schreibtisch hinzufügen', disabled: s.desktopApps.includes(id), onClick: () => s.set({ desktopApps: [...s.desktopApps, id] }) },
+      { separator: true },
+      s.protectedApps.includes(id)
+        ? { label: 'Face-ID-Schutz aufheben', onClick: () => toggleProtected(id) }
+        : { label: canProtect() ? 'Mit Face ID schützen' : 'Mit Face ID schützen (erst PIN festlegen)', disabled: !canProtect(), onClick: () => toggleProtected(id) },
       ...(own.length ? [{ separator: true }, { label: 'Beenden', onClick: () => useWindows.getState().closeApp(id) }] : []),
     ];
   };

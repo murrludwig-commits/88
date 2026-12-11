@@ -1,3 +1,5 @@
+import { AppLockGate } from './AppLockGate';
+import { useAppLock } from '../stores/appLock';
 import { useStages } from '../stores/stages';
 import { Component, Suspense, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -281,6 +283,11 @@ export const Window = memo(function Window({ win, expose }: { win: WindowState; 
       : { opacity: 1, scale: 1, x: 0, y: 0 };
 
   const Comp = app.component;
+  // protected apps render nothing of their own until Face ID / the PIN unlocks this window
+  const isProtectedApp = useSettings((s) => s.protectedApps.includes(win.appId));
+  const isUnlocked = useAppLock((l) => !!l.unlocked[win.id]);
+  const hasPin = useSettings((s) => !!s.user.passwordHash);
+  const locked = isProtectedApp && hasPin && !isUnlocked;
   const ctx = useMemo<WindowCtx>(
     () => ({
       id: win.id,
@@ -366,9 +373,13 @@ export const Window = memo(function Window({ win, expose }: { win: WindowState; 
         <div className="relative min-h-0 flex-1">
           <Ctx.Provider value={ctx}>
             <ErrorBoundary>
-              <Suspense fallback={<Spinner />}>
-                <Comp windowId={win.id} params={win.params} focused={focused} minimized={win.minimized} />
-              </Suspense>
+              {locked ? (
+                <AppLockGate appId={win.appId} windowId={win.id} />
+              ) : (
+                <Suspense fallback={<Spinner />}>
+                  <Comp windowId={win.id} params={win.params} focused={focused} minimized={win.minimized} />
+                </Suspense>
+              )}
             </ErrorBoundary>
           </Ctx.Provider>
         </div>

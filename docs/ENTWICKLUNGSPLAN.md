@@ -98,3 +98,37 @@ Testprotokoll Runde 3 (iPad Pro 13″ M4, Chromium-Emulation): 24/24 Prüfungen,
 - *Apple Pencil:* fester Druck ergibt etwa die dreifache Linienstärke, „Nur Stift“ schaltet sich ein, der Handballen zeichnet nicht.
 
 Dazu kamen 6/6 Prüfungen zur Internetsuche. Die älteren Reihen (Aurora 25/25, iPad-Gesten, Browser, Drehen) liefen ohne Fehler.
+
+**O – 3D-Entsperr-Animation.** Beim Entsperren springt ein leuchtendes Schloss auf, und zwei Lichtringe laufen nach außen.
+- Uhr und Widgets kippen in 3D nach hinten weg, das Hintergrundbild zoomt unscharf auf den Betrachter zu, und ein Glanzstreifen zieht diagonal darüber.
+- Danach steigt der Desktop gekippt und unscharf aus der Tiefe auf, mit Federbewegung.
+- Ist „Animationen“ ausgeschaltet, wird sofort entsperrt.
+- Nach der Animation bleiben keine Transformationen oder Filter zurück; das wurde per Messung geprüft.
+
+Behobener Fehler: Der Tipp, der die Startanimation überspringt, entsperrte ohne PIN gleich mit. Der Sperrbildschirm ignoriert jetzt Tipps in den ersten 600 ms.
+
+**P – Face ID strenger (Sicherheitsfix).**
+- Gemessen: Die eingerichtete Person lag bei Abständen von 0,09 bis 0,12, eine fremde bei 0,50 bis 0,55. Einzelne Bilder der fremden Person fielen auf 0,497 und damit unter die alte Grenze von 0,5, die Person kam also vereinzelt durch.
+- Jetzt gilt eine Grenze von 0,42, und zwei Kamerabilder hintereinander müssen passen.
+- Die Logik liegt in einem gemeinsamen Baustein (`verifyFace`), den Sperrbildschirm und App-Schutz verwenden.
+- Danach dreimal geprüft: Die richtige Person wird jedes Mal erkannt, die fremde nie.
+
+**Q – Face-ID-Animation und App-Schutz.**
+- *Scanner:* Ein neuer Face-ID-Scanner (`FaceIdHud`) zeigt eine sich drehende 3D-Punktwolke und eine Scan-Linie. Bei Erfolg fliegen die Punkte zu einem Ring zusammen, der sich grün füllt, und ein Häkchen wird gezeichnet. Bei Misserfolg wird die Wolke rot und schüttelt sich.
+- *Geschützte Apps:* Jede App lässt sich schützen (Dock-Kontextmenü oder Einstellungen → Benutzerprofil). Geschützte Apps laden ihren Inhalt erst nach Face ID oder PIN und sperren sich wieder, wenn das iPad gesperrt oder das Fenster geschlossen wird.
+- *Aurora:* Solange eine geschützte App gesperrt ist, kann Aurora ihre Daten nicht lesen (Notizen, Kontakte, Nachrichten).
+- *Ohne PIN:* Ist kein PIN festgelegt, wirkt der Schutz nicht, damit niemand ausgesperrt wird.
+
+**R – 20 weitere Apps.**
+- *Passwörter und Tagebuch* speichern AES-GCM-verschlüsselt mit einem nicht exportierbaren Schlüssel (`os/vault.ts`).
+- *Kurzbefehle* verketten Aurora-Werkzeuge; Aurora kann sie auch per Sprache starten (`run_shortcut`, damit 19 Werkzeuge).
+- *Übersetzer* fragt Claude über dieselbe Anbindung wie Aurora, ohne Werkzeuge.
+- *Fokus-Timer* läuft im System weiter, auch bei geschlossenem Fenster: Der zentrale Zeitplaner prüft ihn, die Runde erscheint in der Dynamic Island, und während der Arbeit ist der Fokusmodus „Arbeit“ an.
+- *Sprachmemos* nehmen mit `MediaRecorder` auf, *Wasserwaage* nutzt `DeviceOrientation` (mit Erlaubnis-Abfrage auf dem iPad), *Metronom* und *Klavier* laufen über Web Audio (das Metronom plant die Klicks taktgenau voraus).
+- *QR-Code* nutzt `qrcode-generator` (MIT-Lizenz).
+- *Spiele:* Sudoku-Rätsel haben garantiert genau eine Lösung, und bei Minen ist der erste Tipp immer sicher.
+
+Testprotokoll Runde 4:
+- 20 neue Apps: 28/28. Alle öffnen fehlerfrei und haben eine Funktionsprüfung, zusätzlich App-Schutz mit PIN, erneute Sperre und Aurora-Sperre.
+- Face ID F1–F5: Einrichten, richtige und fremde Person am Sperrbildschirm, geschützte App per Gesicht geöffnet, fremdes Gesicht abgelehnt mit PIN-Angebot.
+- Ältere Reihen ohne Fehlschlag.

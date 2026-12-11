@@ -68,6 +68,8 @@ export interface SettingsState {
   island: IslandSettings;
   /** apps currently installed (optional apps can be removed / reinstalled via the App-Galerie) */
   installedApps: AppId[];
+  /** apps that ask for Face ID / PIN before showing their content */
+  protectedApps: AppId[];
   setIsland: (patch: Partial<IslandSettings>) => void;
   set: (patch: Partial<SettingsState>) => void;
   setUser: (patch: Partial<UserProfile>) => void;
@@ -104,6 +106,7 @@ const defaults = {
   focus: 'normal' as FocusMode,
   island: DEFAULT_ISLAND,
   installedApps: ['draw', 'terminal', 'clock', 'reminders'] as AppId[],
+  protectedApps: [] as AppId[],
 };
 
 /** Apps that can be uninstalled and installed again from the App-Galerie. */
@@ -126,7 +129,7 @@ export const useSettings = create<SettingsState>()(
           else delete next[key];
           return { iconPositions: next };
         }),
-      reset: () => set((s) => ({ ...defaults, user: s.user, installedApps: s.installedApps })),
+      reset: () => set((s) => ({ ...defaults, user: s.user, installedApps: s.installedApps, protectedApps: s.protectedApps })),
     }),
     {
       name: STORAGE_KEYS.settings,

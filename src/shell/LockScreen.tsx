@@ -1,3 +1,4 @@
+import { FaceIdHud } from './FaceIdHud';
 import { useEffect, useRef, useState } from 'react';
 import { FaceIdGlyph, type FaceIdState } from './FaceIdGlyph';
 import { faceIdSupported, stopCamera, verifyFace } from '../os/faceid';
@@ -74,6 +75,7 @@ export function LockScreen() {
       setFace('fail');
       setFaceMsg(faceFails.current >= 3 ? 'Face ID nicht erkannt – bitte PIN eingeben' : 'Nicht erkannt – tippe auf das Symbol für einen neuen Versuch');
       if (faceFails.current >= 3) setEntering(true);
+      setTimeout(() => setFace((f) => (f === 'fail' ? 'idle' : f)), 1600);
     } catch (e) {
       stopCamera(faceStream.current);
       setFace('idle');
@@ -279,7 +281,7 @@ export function LockScreen() {
               }}
             >
               <FaceIdGlyph state={face} size={64} />
-              <span className="min-h-[18px] text-[13px] font-medium opacity-85">{faceMsg}</span>
+              <span className="min-h-[18px] text-[13px] font-medium opacity-85">{face === 'idle' ? faceMsg : ''}</span>
             </button>
           )}
           {/* hidden camera feed for Face ID – frames are only analysed in memory, never stored */}
@@ -296,6 +298,20 @@ export function LockScreen() {
           )}
         </motion.div>
       </div>
+      {/* Face ID HUD in the centre while scanning */}
+      <AnimatePresence>
+        {face !== 'idle' && !entering && !leaving && (
+          <motion.div
+            key="hud"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, scale: 1.1, transition: { duration: 0.2 } }}
+          >
+            <FaceIdHud state={face === 'success' ? 'success' : face === 'fail' ? 'fail' : 'scanning'} label={faceMsg} />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>{leaving && <UnlockBurst />}</AnimatePresence>
     </motion.div>
   );

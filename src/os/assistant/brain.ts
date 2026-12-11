@@ -250,3 +250,51 @@ async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
   if (!shown.trim()) throw new AssistantError('empty_completion', SAMPLE_ERRORS.empty_completion);
   return shown;
 }
+
+/* ------------------------------------------------- plain request (no tools) */
+
+/**
+ * One self-contained request without OS tools – for apps like the translator.
+ * Same two backends as `ask`; answers are short, so no streaming UI is needed.
+ */
+export async function askPlain(prompt: string, signal?: AbortSignal): Promise<string> {
+  const backend = await detectBackend();
+  if (backend === 'artifact') {
+    const sample = (await artifactSample())!;
+    try {
+      const r = await sample(prompt, { modelTier: 'quick', signal });
+      return r.text.trim();
+    } catch (e) {
+      const err = e as { code?: string };
+      if (err.code === 'not_granted' || err.code === 'sampling_disabled') sampleBlocked = true;
+      throw new AssistantError(err.code ?? 'upstream_error', SAMPLE_ERRORS[err.code ?? ''] ?? 'Die Verbindung zu Claude ist abgebrochen.');
+    }
+  }
+  if (backend === 'api') {
+    const apiKey = (await loadApiKey())!;
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');
+    type Params = Parameters<InstanceType<typeof Anthropic>['beta']['messages']['create']>[0];
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 });
+    try {
+      const msg = await client.beta.messages.create(
+        {
+          model: 'claude-opus-5-5',
+          max_tokens: 2048,
+          messages: [{ role: 'user', content: prompt }],
+          output_config: { effort: 'low' },
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+        } as Params,
+        { signal },
+      );
+      if (!('content' in msg)) throw new Error('stream');
+      if (msg.stop_reason === 'refusal') throw new AssistantError('refused', SAMPLE_ERRORS.refused);
+      return msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
+    } catch (e) {
+      if (e instanceof AssistantError) throw e;
+      const status = (e as { status?: number }).status;
+      throw new AssistantError(String(status ?? 'network'), status === 401 ? 'Der API-Schlüssel wurde abgelehnt.' : 'Die Verbindung zu Claude ist abgebrochen.');
+    }
+  }
+  throw new AssistantError('none', 'Kein Zugang zu Claude eingerichtet (Einstellungen → KI-Assistent).');
+}

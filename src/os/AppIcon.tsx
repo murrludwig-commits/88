@@ -1,8 +1,14 @@
-import { Calculator, Compass, FileText, Settings, Terminal } from 'lucide-react';
+import {
+  Calculator, Compass, FileText, Settings, Terminal, KeyRound, BookHeart, Workflow, Languages, AudioLines, StickyNote, ListChecks, Wallet, ChefHat, Ruler, Gauge, Piano,
+  Hourglass, Crosshair, Activity, QrCode, Grid3x3, Brain, Bomb, Hash,
+} from 'lucide-react';
 import type { IconSpec } from './types';
 import { imageSrc, type FsNode } from '../stores/fs';
 
-const LUCIDE = { Calculator, Compass, FileText, Settings, Terminal };
+const LUCIDE = {
+  Calculator, Compass, FileText, Settings, Terminal, KeyRound, BookHeart, Workflow, Languages, AudioLines, StickyNote, ListChecks, Wallet, ChefHat, Ruler, Gauge, Piano,
+  Hourglass, Crosshair, Activity, QrCode, Grid3x3, Brain, Bomb, Hash,
+};
 
 function Glyph({ spec, size }: { spec: IconSpec; size: number }) {
   const g = spec.glyph;

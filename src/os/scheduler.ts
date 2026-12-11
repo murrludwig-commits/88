@@ -1,3 +1,4 @@
+import { pomodoroTick } from '../stores/pomodoro';
 import { useEffect } from 'react';
 import { useClock, timerRemaining } from '../stores/clock';
 import { useReminders, dueDate } from '../stores/reminders';
@@ -35,6 +36,7 @@ export function chime(times = 3) {
 }
 
 function tick() {
+  pomodoroTick();
   const now = new Date();
   const clock = useClock.getState();
 

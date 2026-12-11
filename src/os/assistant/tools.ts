@@ -24,6 +24,7 @@ import { noteTitle } from '../../stores/notes';
 import { resolvePlace, useWeather, describeCode } from '../../stores/weather';
 import { findContact, fullName, upcomingBirthdays } from '../../stores/contacts';
 import { useMessages } from '../../stores/messages';
+import { assertAppOpen } from '../../stores/appLock';
 
 export interface OsTool {
   name: string;
@@ -119,6 +120,22 @@ export const OS_TOOLS: OsTool[] = [
       };
     },
     label: (i) => `Wetter ${str(i.place, 30)}`.trim(),
+  },
+  {
+    name: 'run_shortcut',
+    description: 'Startet einen Kurzbefehl aus der App „Kurzbefehle“ (mehrere Aktionen nacheinander), z. B. „Guten Morgen“, „Lernzeit“, „Spielabend“, „Feierabend“ oder selbst angelegte. Ohne Namen: liefert die Liste.',
+    input_schema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
+    execute: async (i) => {
+      const { useShortcuts, runShortcut } = await import('../../apps/shortcuts/Shortcuts');
+      const items = useShortcuts.getState().items;
+      const q = str(i.name, 60).toLowerCase();
+      if (!q) return items.map((s) => s.name);
+      const sc = items.find((s) => s.name.toLowerCase() === q) ?? items.find((s) => s.name.toLowerCase().includes(q));
+      if (!sc) throw new Error(`Kein Kurzbefehl „${q}“. Vorhanden: ${items.map((s) => s.name).join(', ')}`);
+      const r = await runShortcut(sc);
+      return `Kurzbefehl „${sc.name}“: ${r.filter((x) => x.ok).length} von ${r.length} Schritten erledigt`;
+    },
+    label: (i) => `Kurzbefehl ${str(i.name, 30)}`.trim(),
   },
   {
     name: 'start_timer',
@@ -292,6 +309,7 @@ export const OS_TOOLS: OsTool[] = [
     description: 'Sucht Notizen nach Stichwort (leer = neueste) und liefert Titel und Text, z. B. zum Vorlesen. Höchstens 3 Treffer.',
     input_schema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
     execute: (i) => {
+      assertAppOpen('notes', 'Notizen');
       const q = str(i.query, 80).toLowerCase();
       const hits = [...useNotes.getState().notes]
         .sort((a, b) => b.updated - a.updated)
@@ -420,6 +438,7 @@ export const OS_TOOLS: OsTool[] = [
     description: 'Sucht einen Kontakt (Name oder Firma) und liefert Telefon, E-Mail, Adresse, Geburtstag. Mit query leer: anstehende Geburtstage der nächsten 30 Tage.',
     input_schema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
     execute: (i) => {
+      assertAppOpen('contacts', 'Kontakte');
       const q = str(i.query, 80);
       if (!q) return upcomingBirthdays(30).map((b) => `${fullName(b.contact)}: in ${b.inDays} Tagen (${b.date.toLocaleDateString('de-DE')})`);
       const c = findContact(q);
@@ -433,6 +452,7 @@ export const OS_TOOLS: OsTool[] = [
     description: 'Schreibt eine Nachricht an einen Kontakt in die Nachrichten-App. Aurora OS versendet nichts echt: die Nachricht wird lokal gespeichert, und die Person kann sie per Tipp an die SMS- oder Mail-App des iPads übergeben. Sag das so.',
     input_schema: { type: 'object', properties: { contact: { type: 'string' }, text: { type: 'string' } }, required: ['contact', 'text'], additionalProperties: false },
     execute: (i) => {
+      assertAppOpen('messages', 'Nachrichten');
       const c = findContact(str(i.contact, 80));
       if (!c) throw new Error(`Kein Kontakt „${str(i.contact, 80)}“`);
       const text = str(i.text, 2000);
