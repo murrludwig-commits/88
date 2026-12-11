@@ -1,5 +1,6 @@
 import { Calculator, Compass, FileText, Settings, Terminal } from 'lucide-react';
 import type { IconSpec } from './types';
+import { imageSrc, type FsNode } from '../stores/fs';
 
 const LUCIDE = { Calculator, Compass, FileText, Settings, Terminal };
 
@@ -65,6 +66,68 @@ function Glyph({ spec, size }: { spec: IconSpec; size: number }) {
         <rect x="54" y="72" width="9" height="6" rx="2" fill="#6a7ca3" />
       </svg>
     );
+  if (g === 'signalpult')
+    return (
+      <svg viewBox="0 0 32 32" width="100%" height="100%">
+        <rect x="7.5" y="13" width="4" height="11" rx="2" fill="#f59e0b" />
+        <rect x="14" y="8" width="4" height="16" rx="2" fill="#16a34a" />
+        <rect x="20.5" y="16" width="4" height="8" rx="2" fill="#dc2626" />
+      </svg>
+    );
+  if (g === 'music')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M40 28 L74 20 V64" stroke="#fff" strokeWidth="7" fill="none" strokeLinejoin="round" />
+        <path d="M40 28 V72" stroke="#fff" strokeWidth="7" />
+        <ellipse cx="31" cy="72" rx="11" ry="9" fill="#fff" />
+        <ellipse cx="65" cy="64" rx="11" ry="9" fill="#fff" />
+      </svg>
+    );
+  if (g === 'clock') {
+    const d = new Date();
+    const h = d.getHours() % 12, m = d.getMinutes();
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <circle cx="50" cy="50" r="38" fill="#fff" />
+        {Array.from({ length: 12 }).map((_, i) => (
+          <line key={i} x1="50" y1="15" x2="50" y2={i % 3 ? 19 : 22} stroke="#1d1d1f" strokeWidth={i % 3 ? 1.5 : 3} transform={`rotate(${i * 30} 50 50)`} />
+        ))}
+        <line x1="50" y1="50" x2="50" y2="30" stroke="#1d1d1f" strokeWidth="5" strokeLinecap="round" transform={`rotate(${(h + m / 60) * 30} 50 50)`} />
+        <line x1="50" y1="50" x2="50" y2="20" stroke="#1d1d1f" strokeWidth="3" strokeLinecap="round" transform={`rotate(${m * 6} 50 50)`} />
+        <circle cx="50" cy="50" r="3.5" fill="#ff9f0a" />
+      </svg>
+    );
+  }
+  if (g === 'reminders')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        {[['#0a84ff', 28], ['#ff3b30', 50], ['#ff9f0a', 72]].map(([c, y]) => (
+          <g key={y as number}>
+            <circle cx="28" cy={y as number} r="7" fill={c as string} />
+            <rect x="42" y={(y as number) - 3} width="38" height="6" rx="3" fill="#c7c7cc" />
+          </g>
+        ))}
+      </svg>
+    );
+  if (g === 'photos')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        {['#ff9f0a', '#ffd60a', '#30d158', '#40c8e0', '#0a84ff', '#a259ff', '#ff375f', '#ff6b3d'].map((c, i) => (
+          <ellipse key={c} cx="50" cy="31" rx="10" ry="19" fill={c} opacity=".88" transform={`rotate(${i * 45} 50 50)`} style={{ mixBlendMode: 'multiply' }} />
+        ))}
+      </svg>
+    );
+  if (g === 'draw')
+    return (
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <path d="M22 74 C 30 60, 44 78, 52 62 S 70 50, 78 58" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" />
+        <g transform="rotate(40 60 40)">
+          <rect x="54" y="12" width="12" height="40" rx="3" fill="#fff" />
+          <rect x="54" y="12" width="12" height="8" rx="3" fill="#1d1d1f" opacity=".6" />
+          <path d="M54 52 L60 64 L66 52Z" fill="#3a2a1a" />
+        </g>
+      </svg>
+    );
   const Icon = LUCIDE[g as keyof typeof LUCIDE] ?? FileText;
   return <Icon size={size * 0.56} color={spec.fg} strokeWidth={1.8} />;
 }
@@ -102,14 +165,15 @@ export function FolderIcon({ size = 56, tint = '#5aaaf5' }: { size?: number; tin
 
 export function FileIcon({ name, size = 56, content }: { name: string; size?: number; content?: string }) {
   const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
-  if (ext === 'svg' && content)
+  const src = content ? imageSrc({ id: '', name, kind: 'file', parentId: null, content, created: 0, modified: 0 } as FsNode) : null;
+  if (src)
     return (
       <div
         style={{ width: size, height: size * 0.8 }}
         className="flex items-center justify-center"
       >
         <img
-          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`}
+          src={src}
           alt=""
           draggable={false}
           style={{ maxWidth: size, maxHeight: size * 0.8, borderRadius: 4, boxShadow: '0 2px 6px rgba(0,0,0,.3)', border: '2px solid white' }}

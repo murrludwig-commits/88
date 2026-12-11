@@ -10,9 +10,15 @@ export type AppId =
   | 'gamecenter'
   | 'quest'
   | 'textedit'
-  | 'terminal';
+  | 'terminal'
+  | 'signalpult'
+  | 'music'
+  | 'clock'
+  | 'reminders'
+  | 'photos'
+  | 'draw';
 
-export type AppCategory = 'Produktivität' | 'Dienstprogramme' | 'Spiele' | 'System' | 'Internet';
+export type AppCategory = 'Produktivität' | 'Dienstprogramme' | 'Spiele' | 'System' | 'Internet' | 'Unterhaltung';
 
 export interface WindowProps {
   windowId: string;

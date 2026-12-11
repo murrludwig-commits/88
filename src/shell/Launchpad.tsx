@@ -6,11 +6,11 @@ import { APP_LIST } from '../os/registry';
 import { AppIcon } from '../os/AppIcon';
 import { openApp } from '../stores/windows';
 import { useViewport } from '../os/hooks';
-import { useSettings } from '../stores/settings';
+import { useSettings, isInstalled } from '../stores/settings';
 import type { AppCategory } from '../os/types';
 
 type Sort = 'default' | 'name' | 'category';
-const CATEGORIES: ('Alle' | AppCategory)[] = ['Alle', 'Produktivität', 'Dienstprogramme', 'Internet', 'Spiele', 'System'];
+const CATEGORIES: ('Alle' | AppCategory)[] = ['Alle', 'Produktivität', 'Dienstprogramme', 'Internet', 'Unterhaltung', 'Spiele', 'System'];
 
 export function Launchpad() {
   const open = useUI((s) => s.launchpadOpen);
@@ -22,6 +22,7 @@ export function Launchpad() {
   const vp = useViewport();
   const inputRef = useRef<HTMLInputElement>(null);
   const animations = useSettings((s) => s.animations);
+  const installed = useSettings((s) => s.installedApps);
 
   useEffect(() => {
     if (open) {
@@ -43,13 +44,13 @@ export function Launchpad() {
   }, [open, set]);
 
   const apps = useMemo(() => {
-    let list = APP_LIST.filter((a) => !a.hidden);
+    let list = APP_LIST.filter((a) => !a.hidden && isInstalled(a.id, installed));
     if (cat !== 'Alle') list = list.filter((a) => a.category === cat);
     if (query) list = list.filter((a) => (a.name + ' ' + a.description + ' ' + a.category).toLowerCase().includes(query.toLowerCase()));
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (sort === 'category') list = [...list].sort((a, b) => a.category.localeCompare(b.category, 'de') || a.name.localeCompare(b.name, 'de'));
     return list;
-  }, [cat, query, sort]);
+  }, [cat, query, sort, installed]);
 
   const iconSize = vp.w < 768 ? 60 : 84;
   const cols = Math.max(3, Math.min(7, Math.floor((vp.w - 80) / (iconSize + 70))));

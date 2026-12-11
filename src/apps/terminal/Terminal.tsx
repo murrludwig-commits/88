@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { WindowProps } from '../../os/types';
-import { useFs, childrenOf, pathOf, nodeSize, ROOT, TRASH, DESKTOP, type FsNode } from '../../stores/fs';
+import { useFs, childrenOf, pathOf, nodeSize, isImage, ROOT, TRASH, DESKTOP, type FsNode } from '../../stores/fs';
 import { useSettings } from '../../stores/settings';
 import { openApp } from '../../stores/windows';
 import { APPS } from '../../os/registry';
@@ -114,7 +114,7 @@ export default function Terminal(_: WindowProps) {
         const f = resolve(rest[0]);
         if (!f) return err(`cat: ${rest[0]}: Datei nicht gefunden`);
         if (f.kind === 'folder') return err(`cat: ${rest[0]}: Ist ein Verzeichnis`);
-        return out(f.name.endsWith('.svg') ? '[Bilddatei – nutze „open“, um sie anzuzeigen]' : f.content || '');
+        return out(isImage(f) ? '[Bilddatei – nutze „open“, um sie anzuzeigen]' : f.content || '');
       }
       case 'touch':
       case 'mkdir': {

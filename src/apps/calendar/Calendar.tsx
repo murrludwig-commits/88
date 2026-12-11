@@ -5,7 +5,7 @@ import type { WindowProps } from '../../os/types';
 import { useCalendar, eventsOn, EVENT_COLORS, type CalEvent } from '../../stores/calendar';
 import { MONTHS, WEEKDAYS, WEEKDAYS_SHORT, toDateKey, fromDateKey, pad } from '../../os/utils';
 import { dialogs } from '../../stores/ui';
-import { useIsMobile } from '../../os/hooks';
+import { useSplitView } from '../../os/hooks';
 
 type View = 'month' | 'week' | 'day';
 type Draft = Omit<CalEvent, 'id'> & { id?: string };
@@ -24,7 +24,7 @@ function startOfWeek(d: Date) {
 
 export default function CalendarApp({ params }: WindowProps) {
   const { events, save, remove } = useCalendar();
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const [cursor, setCursor] = useState(() => (params?.date ? fromDateKey(params.date as string) : new Date()));
   const [view, setView] = useState<View>(params?.date ? 'day' : mobile ? 'day' : 'month');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -76,7 +76,7 @@ export default function CalendarApp({ params }: WindowProps) {
         <button className="icon-btn" aria-label="Zurück" onClick={() => shift(-1)}>
           <ChevronLeft size={18} />
         </button>
-        <button className="btn !h-7" onClick={() => setCursor(new Date())}>
+        <button className="btn !h-9" onClick={() => setCursor(new Date())}>
           Heute
         </button>
         <button className="icon-btn" aria-label="Weiter" onClick={() => shift(1)}>

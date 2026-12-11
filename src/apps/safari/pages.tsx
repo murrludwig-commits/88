@@ -4,6 +4,12 @@ import { openApp } from '../../stores/windows';
 import { useGame, highscore } from '../../stores/game';
 import { ACHIEVEMENTS } from '../quest/data';
 import { AuroraLogo } from '../../os/Logo';
+import { useDownloads } from '../../stores/downloads';
+import { useSettings, OPTIONAL_APPS } from '../../stores/settings';
+import { APPS } from '../../os/registry';
+import { AppIcon } from '../../os/AppIcon';
+import { formatBytes } from '../../os/utils';
+import { Download as DownloadIcon, Pause as PauseIcon, Play as PlayIcon, X as XIcon } from 'lucide-react';
 
 export interface PageProps {
   url: string;
@@ -39,9 +45,126 @@ const SITE_ICONS: Record<string, { icon: React.ComponentType<{ size?: number }>;
   'aurora://wetter': { icon: CloudSun, color: '#40a8ff' },
   'aurora://rezepte': { icon: ChefHat, color: '#ff9f0a' },
   'aurora://hilfe': { icon: LifeBuoy, color: '#30d158' },
+  'aurora://downloads': { icon: DownloadIcon, color: '#0a84ff' },
+  'aurora://apps': { icon: Star, color: '#a259ff' },
 };
 
+const DOWNLOADABLE: { name: string; size: number; description: string; content: string }[] = [
+  {
+    name: 'Turnierplan-Vorlage.txt',
+    size: 2.4e6,
+    description: 'Vorlage für Spielpläne – passt zu Signalpult',
+    content: 'Turnierplan-Vorlage\n\nTeams:\n1. \n2. \n3. \n4. \n\nSpielzeit: 8 Minuten\nWechselpause: 2 Minuten\n\nTipp: In Signalpult unter „Turnier“ eintragen.',
+  },
+  { name: 'Desktop-Quest-Tipps.md', size: 1.2e6, description: 'Profi-Tipps für alle 5 Level', content: '# Desktop Quest – Tipps\n\n- Sprung länger halten = höher springen\n- Auf Bugs springen gibt 50 Punkte\n- Sprungfedern bringen dich ~9 Felder hoch\n- Checkpoints speichern deinen Fortschritt' },
+  {
+    name: 'Aurora-Poster.svg',
+    size: 6.8e6,
+    description: 'Vektorbild – erscheint danach in der Fotos-App',
+    content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fd6c6"/><stop offset=".5" stop-color="#7a5cff"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient></defs><rect width="400" height="260" fill="#0b1033"/><circle cx="200" cy="130" r="80" fill="none" stroke="url(#g)" stroke-width="18"/><path d="M140 160 C170 100 230 100 260 160" stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round"/><circle cx="200" cy="108" r="10" fill="#fff"/></svg>',
+  },
+  { name: 'System-Update-Paket.txt', size: 48e6, description: 'Großer Download – gut zum Testen von Pause & Abbruch', content: 'Aurora OS Update-Paket (simuliert)\n\nEnthält keine echten Systemdateien.' },
+];
+
+function DownloadsPage() {
+  const { transfers, download, pause, resume, cancel } = useDownloads();
+  const wifi = useSettings((s) => s.wifiOn);
+  return (
+    <Article>
+      <h1 className="mb-1 text-[28px] font-bold">Download-Center</h1>
+      <p className="muted mb-5 text-[14px]">Simulierte Downloads mit echtem Fortschritt. Fertige Dateien landen im Finder unter „Downloads“. Ohne WLAN warten Downloads automatisch.</p>
+      {!wifi && <div className="mb-4 rounded-xl bg-[#ff9f0a]/15 p-3 text-[13px] text-[#c46a00]">WLAN ist aus – neue Downloads warten, bis du es im Kontrollzentrum wieder einschaltest.</div>}
+      <div className="flex flex-col gap-2">
+        {DOWNLOADABLE.map((d) => {
+          const t = transfers.find((x) => x.name === d.name && x.kind === 'file');
+          const pct = t ? Math.floor((t.received / t.size) * 100) : 0;
+          return (
+            <div key={d.name} className="card flex items-center gap-3 p-3">
+              <DownloadIcon size={20} className="shrink-0 text-[var(--accent)]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[14px] font-semibold">{d.name}</div>
+                <div className="muted text-[12px]">{d.description} · {formatBytes(d.size)}</div>
+                {t && t.status !== 'done' && (
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+                    <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${pct}%`, transition: 'width .15s linear' }} />
+                  </div>
+                )}
+              </div>
+              {!t || t.status === 'done' ? (
+                <button className="btn" onClick={() => download(d.name, d.size, d.content)}>
+                  {t?.status === 'done' ? 'Fertig ✓' : 'Laden'}
+                </button>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <span className="w-10 text-right text-[12px] tabular-nums">{t.status === 'waiting' ? '…' : `${pct} %`}</span>
+                  <button className="icon-btn" aria-label={t.status === 'paused' ? 'Fortsetzen' : 'Pausieren'} onClick={() => (t.status === 'paused' ? resume(t.id) : pause(t.id))}>
+                    {t.status === 'paused' ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
+                  </button>
+                  <button className="icon-btn" aria-label="Abbrechen" onClick={() => cancel(t.id)}>
+                    <XIcon size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Article>
+  );
+}
+
+function AppGalleryPage() {
+  const installed = useSettings((s) => s.installedApps);
+  const { transfers, install, uninstall } = useDownloads();
+  return (
+    <Article>
+      <h1 className="mb-1 text-[28px] font-bold">App-Galerie</h1>
+      <p className="muted mb-5 text-[14px]">Zusätzliche Apps für Aurora OS. Die Installation wird in der Dynamic Island angezeigt und kann dort pausiert oder abgebrochen werden.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {OPTIONAL_APPS.map((id) => {
+          const app = APPS[id];
+          const t = transfers.find((x) => x.appId === id && x.status !== 'done');
+          const has = installed.includes(id);
+          return (
+            <div key={id} className="card flex items-center gap-3 p-3">
+              <AppIcon spec={app.icon} size={48} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-semibold">{app.name}</div>
+                <div className="muted text-[12px]">{app.description}</div>
+                {t && (
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+                    <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${(t.received / t.size) * 100}%`, transition: 'width .15s linear' }} />
+                  </div>
+                )}
+              </div>
+              {t ? (
+                <span className="muted text-[12px] tabular-nums">{t.status === 'waiting' ? 'Wartet' : t.status === 'paused' ? 'Pause' : `${Math.floor((t.received / t.size) * 100)} %`}</span>
+              ) : has ? (
+                <button className="btn" onClick={() => uninstall(id)}>Entfernen</button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => install(id)}>Laden</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Article>
+  );
+}
+
 export const PAGES: Record<string, SitePage> = {
+  'aurora://downloads': {
+    title: 'Download-Center',
+    keywords: 'download herunterladen datei dateien',
+    description: 'Dateien herunterladen – mit Fortschritt in der Dynamic Island',
+    render: () => <DownloadsPage />,
+  },
+  'aurora://apps': {
+    title: 'App-Galerie',
+    keywords: 'apps installieren app store galerie programme',
+    description: 'Zusätzliche Apps installieren und entfernen',
+    render: () => <AppGalleryPage />,
+  },
   'aurora://start': {
     title: 'Startseite',
     keywords: 'start home',
@@ -66,6 +189,16 @@ export const PAGES: Record<string, SitePage> = {
                   </button>
                 );
               })}
+            </div>
+            <div className="mb-6 grid gap-2 sm:grid-cols-2">
+              <button className="card flex items-center gap-3 p-3 text-left" onClick={() => navigate('aurora://downloads')}>
+                <DownloadIcon size={22} className="text-[#0a84ff]" />
+                <span><b className="block text-[14px]">Download-Center</b><span className="muted text-[12px]">Dateien laden, pausieren, abbrechen</span></span>
+              </button>
+              <button className="card flex items-center gap-3 p-3 text-left" onClick={() => navigate('aurora://apps')}>
+                <Star size={22} className="text-[#a259ff]" />
+                <span><b className="block text-[14px]">App-Galerie</b><span className="muted text-[12px]">Apps installieren und entfernen</span></span>
+              </button>
             </div>
             <div className="card flex items-start gap-3 p-4">
               <Shield size={22} className="mt-0.5 shrink-0 text-[#30d158]" />

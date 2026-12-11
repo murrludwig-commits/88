@@ -5,7 +5,7 @@ import type { WindowState } from '../os/types';
 import { APPS } from '../os/registry';
 import { MENUBAR_H, useWindows } from '../stores/windows';
 import { useSettings } from '../stores/settings';
-import { useIsMobile, useViewport } from '../os/hooks';
+import { useSplitView, useViewport, screenSize, safeArea } from '../os/hooks';
 
 interface WindowCtx {
   id: string;
@@ -76,8 +76,8 @@ function TrafficLights({ win, focused }: { win: WindowState; focused: boolean })
 }
 
 export function snapRect(zone: 'left' | 'right' | 'top', bottomReserve: number) {
-  const vw = window.innerWidth;
-  const h = window.innerHeight - MENUBAR_H - bottomReserve;
+  const { w: vw, h: vh } = screenSize();
+  const h = vh - MENUBAR_H - bottomReserve;
   if (zone === 'left') return { x: 0, y: MENUBAR_H, w: Math.round(vw / 2), h };
   if (zone === 'right') return { x: Math.round(vw / 2), y: MENUBAR_H, w: Math.round(vw / 2), h };
   return { x: 0, y: MENUBAR_H, w: vw, h };
@@ -87,7 +87,8 @@ function dockTarget(appId: string) {
   const el = document.querySelector(`[data-dock-app="${appId}"]`) ?? document.querySelector('[data-dock]');
   if (!el) return { x: window.innerWidth / 2, y: window.innerHeight };
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  // windows live inside the safe-area container → convert to its coordinates
+  return { x: r.left + r.width / 2 - safeArea().left, y: r.top + r.height / 2 - safeArea().top };
 }
 
 export const Window = memo(function Window({ win }: { win: WindowState }) {
@@ -97,10 +98,15 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
   const animations = useSettings((s) => s.animations);
   const dockSize = useSettings((s) => s.dockSize);
   const autohide = useSettings((s) => s.dockAutohide);
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const vp = useViewport();
   const [interacting, setInteracting] = useState(false);
   const raf = useRef(0);
+
+  // While dragging/resizing, iframes (e.g. Signalpult) must not swallow pointer events
+  useEffect(() => {
+    document.body.classList.toggle('aurora-dragging', interacting);
+  }, [interacting]);
 
   const maximized = win.maximized || mobile;
   const bottomReserve = mobile ? 84 : autohide ? 6 : dockSize + 22;
@@ -141,13 +147,13 @@ export const Window = memo(function Window({ win }: { win: WindowState }) {
         update(win.id, { maximized: false, x: origin.x, y: origin.y });
         return;
       }
-      const zone = ev.clientX <= 4 ? 'left' : ev.clientX >= window.innerWidth - 4 ? 'right' : ev.clientY <= MENUBAR_H + 2 ? 'top' : null;
+      const zone = ev.clientX <= 12 ? 'left' : ev.clientX >= window.innerWidth - 12 ? 'right' : ev.clientY <= MENUBAR_H + safeArea().top + 4 ? 'top' : null;
       if (zone !== useWindows.getState().snapPreview) useWindows.getState().setSnapPreview(zone);
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(() => {
         update(win.id, {
-          x: Math.min(Math.max(origin.x + dx, -win.w + 100), window.innerWidth - 100),
-          y: Math.min(Math.max(origin.y + dy, MENUBAR_H), window.innerHeight - 60),
+          x: Math.min(Math.max(origin.x + dx, -win.w + 100), screenSize().w - 100),
+          y: Math.min(Math.max(origin.y + dy, MENUBAR_H), screenSize().h - 60),
         });
       });
     };

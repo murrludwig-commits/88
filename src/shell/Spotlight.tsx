@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, StickyNote, CalendarDays, Calculator } from 'lucide-react';
 import { useUI } from '../stores/ui';
+import { isInstalled } from '../stores/settings';
 import { APP_LIST } from '../os/registry';
 import { AppIcon, FileIcon, FolderIcon } from '../os/AppIcon';
 import { openApp } from '../stores/windows';
-import { useFs, TRASH, pathOf } from '../stores/fs';
+import { useFs, TRASH, pathOf, isImage } from '../stores/fs';
 import { useNotes, noteTitle } from '../stores/notes';
 import { useCalendar } from '../stores/calendar';
 import { openNode } from '../os/actions';
@@ -58,11 +59,11 @@ export function Spotlight() {
     const calc = quickCalc(q);
     if (calc)
       out.push({ key: 'calc', section: 'Rechner', title: `= ${calc}`, subtitle: q, icon: <Calculator size={22} />, run: () => (close(), openApp('calculator')) });
-    APP_LIST.filter((a) => a.name.toLowerCase().includes(s) || a.description.toLowerCase().includes(s)).forEach((a) =>
+    APP_LIST.filter((a) => isInstalled(a.id) && (a.name.toLowerCase().includes(s) || a.description.toLowerCase().includes(s))).forEach((a) =>
       out.push({ key: a.id, section: 'Apps', title: a.name, subtitle: a.description, icon: <AppIcon spec={a.icon} size={26} />, run: () => (close(), openApp(a.id)) }),
     );
     Object.values(nodes)
-      .filter((n) => n.parentId && n.parentId !== TRASH && (n.name.toLowerCase().includes(s) || (n.kind === 'file' && !n.name.endsWith('.svg') && n.content?.toLowerCase().includes(s))))
+      .filter((n) => n.parentId && n.parentId !== TRASH && (n.name.toLowerCase().includes(s) || (n.kind === 'file' && !isImage(n) && n.content?.toLowerCase().includes(s))))
       .slice(0, 8)
       .forEach((n) =>
         out.push({

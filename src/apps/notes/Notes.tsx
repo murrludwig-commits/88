@@ -3,7 +3,8 @@ import { ChevronLeft, FolderPlus, Pin, PinOff, Search, SquarePen, Trash2, Folder
 import type { WindowProps } from '../../os/types';
 import { useNotes, noteTitle, notePreview, ALL_NOTES, type Note } from '../../stores/notes';
 import { dialogs, useUI } from '../../stores/ui';
-import { useIsMobile } from '../../os/hooks';
+import { notify } from '../../stores/notifications';
+import { useSplitView } from '../../os/hooks';
 import { relativeTime } from '../../os/utils';
 
 export default function Notes({ params }: WindowProps) {
@@ -12,7 +13,7 @@ export default function Notes({ params }: WindowProps) {
   const [selected, setSelected] = useState<string | null>((params?.noteId as string) ?? notes[0]?.id ?? null);
   const [query, setQuery] = useState('');
   const [mobileView, setMobileView] = useState<'folders' | 'list' | 'editor'>(params?.noteId ? 'editor' : 'list');
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const openMenu = useUI((u) => u.openContextMenu);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export default function Notes({ params }: WindowProps) {
 
   const create = () => {
     const id = addNote(folder);
+    notify({ title: 'Neue Notiz erstellt', body: 'Wird automatisch gespeichert', appId: 'notes', priority: 'low' });
     setSelected(id);
     setQuery('');
     setMobileView('editor');
@@ -109,7 +111,7 @@ export default function Notes({ params }: WindowProps) {
             )}
             <div className="relative flex-1">
               <Search size={13} className="muted absolute left-2 top-1/2 -translate-y-1/2" />
-              <input className="input !h-7 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input !h-9 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             <button className="icon-btn" aria-label="Neue Notiz" onClick={create}>
               <SquarePen size={16} />

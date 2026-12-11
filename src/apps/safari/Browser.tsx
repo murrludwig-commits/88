@@ -9,6 +9,7 @@ import { localStore } from '../../os/storage';
 import { uid } from '../../os/utils';
 import { PAGES, SearchPage, OfflinePage } from './pages';
 import { islandPush } from '../../stores/island';
+import { useSettings } from '../../stores/settings';
 
 interface Fav {
   url: string;
@@ -57,6 +58,7 @@ function titleOf(url: string) {
 export default function Browser({ params }: WindowProps) {
   const { setTitle } = useWindowCtx();
   const { favorites, toggleFav } = useBrowserData();
+  const wifiOn = useSettings((st) => st.wifiOn);
   const initial = (params?.url as string) ?? HOME;
   const [tabs, setTabs] = useState<Tab[]>([{ id: uid('t'), history: [initial], index: 0 }]);
   const [active, setActive] = useState(tabs[0].id);
@@ -204,6 +206,9 @@ export default function Browser({ params }: WindowProps) {
             ))}
           </AnimatePresence>
         </div>
+      )}
+      {!wifiOn && (
+        <div className="shrink-0 bg-[#ff9f0a]/15 px-3 py-1 text-center text-[12px] text-[#c46a00]">Offline – WLAN ist aus. Lokale Seiten funktionieren, Downloads warten.</div>
       )}
       <div ref={contentRef} className="scroll relative min-h-0 flex-1" style={{ background: 'var(--window-solid)' }}>
         <motion.div key={url} className="h-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, Pause, Play, SkipForward, Music2, Wifi, WifiOff, Coins, Trophy, Layers, HardDrive, Settings2 } from 'lucide-react';
 import { useWidgets, WIDGET_SIZES, WIDGET_CATALOG, type WidgetInstance, type WidgetSize, type WidgetType } from '../stores/widgets';
-import { useNow, useIsMobile, useViewport } from '../os/hooks';
+import { useNow, useSplitView, useViewport } from '../os/hooks';
 import { useCalendar, eventsOn } from '../stores/calendar';
 import { useGame, highscore } from '../stores/game';
 import { useNotes, noteTitle, notePreview } from '../stores/notes';
@@ -486,7 +486,7 @@ function Gallery() {
 export function WidgetLayer() {
   const widgets = useWidgets((w) => w.widgets);
   const editing = useWidgets((w) => w.editing);
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

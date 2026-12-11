@@ -5,7 +5,8 @@ import type { WindowProps } from '../../os/types';
 import { QuestEngine, type HudState, type RunState } from './engine';
 import { LEVELS } from './levels';
 import { useGame, highscore } from '../../stores/game';
-import { useIsland, islandPush } from '../../stores/island';
+import { islandPush } from '../../stores/island';
+import { gameBridge, syncActivities } from '../../os/activitySources';
 import { openApp } from '../../stores/windows';
 import { isTouchDevice } from '../../os/utils';
 
@@ -58,11 +59,12 @@ export default function Quest({ focused, minimized, params }: WindowProps) {
     useGame.getState().saveRun({ level: e.levelIndex + 1, ...e.run, collected: [...e.run.collected], defeated: [...e.run.defeated] });
   }, []);
 
-  /* ---------- island live activity ---------- */
+  /* ---------- Dynamic Island live activity (via the central activity manager) ---------- */
   useEffect(() => {
     if ((screen === 'playing' || screen === 'paused') && hud) {
-      useIsland.getState().setGame({ level, coins: hud.coins, totalCoins: hud.totalCoins, score: hud.score, lives: hud.lives, paused: screen === 'paused' });
-    } else useIsland.getState().setGame(null);
+      gameBridge.info = { level, levelName: LEVELS[level - 1].name, coins: hud.coins, totalCoins: hud.totalCoins, score: hud.score, lives: hud.lives, time: hud.time, paused: screen === 'paused' };
+    } else gameBridge.info = null;
+    syncActivities();
   }, [screen, hud, level]);
 
   // Window closed → keep save, end live activity
@@ -71,7 +73,10 @@ export default function Quest({ focused, minimized, params }: WindowProps) {
       saveRun();
       flushStats();
       engineRef.current?.destroy();
-      useIsland.getState().setGame(null);
+      gameBridge.info = null;
+      gameBridge.pause = undefined;
+      gameBridge.resume = undefined;
+      syncActivities();
     },
     [saveRun, flushStats],
   );
@@ -148,10 +153,17 @@ export default function Quest({ focused, minimized, params }: WindowProps) {
     setScreen('paused');
     saveRun();
   }, [saveRun]);
-  const resume = () => {
-    engineRef.current?.setPaused(false);
+  const resume = useCallback(() => {
+    if (screenRef.current !== 'paused' || !engineRef.current) return;
+    engineRef.current.setPaused(false);
     setScreen('playing');
-  };
+  }, []);
+
+  // The Dynamic Island can pause / resume the game directly
+  useEffect(() => {
+    gameBridge.pause = pause;
+    gameBridge.resume = resume;
+  }, [pause, resume]);
 
   // Auto-pause when minimized, unfocused or the browser tab is hidden
   useEffect(() => {

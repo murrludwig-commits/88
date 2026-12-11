@@ -5,13 +5,14 @@ import { useWindows, openApp } from '../stores/windows';
 import { useUI, type MenuItem } from '../stores/ui';
 import { useSettings } from '../stores/settings';
 import { APPS } from '../os/registry';
-import { useIsMobile, useNow } from '../os/hooks';
+import { useSplitView, useNow } from '../os/hooks';
 import { MenuList } from './ContextMenu';
 import { AuroraLogo } from '../os/Logo';
 import { BatteryGlyph, useBattery } from '../os/system';
 import { lockScreen, restartSystem } from '../os/actions';
 import { islandPush } from '../stores/island';
 import { useWidgets } from '../stores/widgets';
+import { FOCUS_LABELS } from '../stores/notifications';
 
 type MenuKey = string | null;
 
@@ -21,7 +22,7 @@ export function MenuBar() {
   const ui = useUI();
   const s = useSettings();
   const now = useNow(1000);
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const battery = useBattery();
   const app = focused ? APPS[focused.appId] : null;
   const appName = app?.name ?? 'Finder';
@@ -194,6 +195,12 @@ export function MenuBar() {
             {s.user.avatar}
           </span>
         </button>
+        {(s.focus !== 'normal' || s.doNotDisturb) && (
+          <span className="flex h-[24px] items-center rounded-[5px] px-1.5 text-[12px]" title={s.doNotDisturb ? 'Nicht stören' : `Fokus: ${FOCUS_LABELS[s.focus].label}`}>
+            {s.doNotDisturb ? '🔕' : FOCUS_LABELS[s.focus].icon}
+            {!mobile && <span className="ml-1 font-medium">{s.doNotDisturb ? 'Nicht stören' : FOCUS_LABELS[s.focus].label}</span>}
+          </span>
+        )}
         <button
           data-menubar-toggle
           aria-label="Mitteilungszentrale"

@@ -1,15 +1,47 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSettings } from '../stores/settings';
 
-const mobileQuery = '(max-width: 767px)';
+/**
+ * Aurora OS targets iPad only. When Safari runs in Split View or Slide Over it can become
+ * very narrow (≈320–700 px); this hook switches to the compact one-column layout for that case.
+ */
+const splitViewQuery = '(max-width: 699px)';
+/* ---------- iPad safe areas (status bar in web-app mode, home indicator, rounded corners) ---------- */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+function readInsets() {
+  if (typeof document === 'undefined') return;
+  const el = document.createElement('div');
+  el.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;top:0;left:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.appendChild(el);
+  const cs = getComputedStyle(el);
+  insets = { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+  el.remove();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', readInsets);
+  window.addEventListener('orientationchange', () => setTimeout(readInsets, 300));
+  if (document.body) readInsets();
+  else window.addEventListener('DOMContentLoaded', readInsets);
+}
+export const safeArea = () => insets;
+/** Usable OS screen size (viewport minus safe areas). */
+export const screenSize = () => ({ w: window.innerWidth - insets.left - insets.right, h: window.innerHeight - insets.top - insets.bottom });
+
 const subscribeResize = (cb: () => void) => {
   window.addEventListener('resize', cb);
   return () => window.removeEventListener('resize', cb);
 };
-export const useIsMobile = () => useSyncExternalStore(subscribeResize, () => window.matchMedia(mobileQuery).matches);
+export const useSplitView = () => useSyncExternalStore(subscribeResize, () => window.matchMedia(splitViewQuery).matches);
 export const useViewport = () => {
-  const w = useSyncExternalStore(subscribeResize, () => window.innerWidth);
-  const h = useSyncExternalStore(subscribeResize, () => window.innerHeight);
+  const w = useSyncExternalStore(subscribeResize, () => screenSize().w);
+  const h = useSyncExternalStore(subscribeResize, () => screenSize().h);
   return { w, h };
 };
 

@@ -74,6 +74,13 @@ interface MusicState {
   select: (i: number) => void;
   setLevels: (l: number[]) => void;
   levels: number[];
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  seek: (seconds: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  /** Called by the engine when a track ends. */
+  ended: () => void;
 }
 
 let ctx: AudioContext | null = null;
@@ -167,7 +174,7 @@ function startEngine(fromSeconds: number) {
     const pos = offset + (ctx.currentTime - startedAt);
     const len = trackLength(TRACKS[useMusic.getState().index]);
     if (pos >= len) {
-      useMusic.getState().next();
+      useMusic.getState().ended();
       return;
     }
     analyser?.getByteFrequencyData(data);
@@ -205,7 +212,41 @@ export const useMusic = create<MusicState>()((set, get) => ({
     offset = 0;
     if (wasPlaying) startEngine(0);
   },
-  next: () => get().select(get().index + 1),
+  shuffle: false,
+  repeat: 'all',
+  next: () => {
+    const { shuffle, index } = get();
+    if (shuffle && TRACKS.length > 1) {
+      let n = index;
+      while (n === index) n = Math.floor(Math.random() * TRACKS.length);
+      get().select(n);
+    } else get().select(index + 1);
+  },
+  ended: () => {
+    const { repeat, index, shuffle } = get();
+    if (repeat === 'one') return get().select(index);
+    if (repeat === 'off' && !shuffle && index === TRACKS.length - 1) {
+      get().pause();
+      set({ position: 0 });
+      offset = 0;
+      return;
+    }
+    get().next();
+  },
+  seek: (seconds) => {
+    const len = trackLength(TRACKS[get().index]);
+    const pos = Math.max(0, Math.min(len - 0.5, seconds));
+    if (get().playing) {
+      stopEngine();
+      startEngine(pos);
+      set({ position: pos });
+    } else {
+      offset = pos;
+      set({ position: pos });
+    }
+  },
+  toggleShuffle: () => set({ shuffle: !get().shuffle }),
+  cycleRepeat: () => set({ repeat: get().repeat === 'all' ? 'one' : get().repeat === 'one' ? 'off' : 'all' }),
   prev: () => (get().position > 3 ? get().select(get().index) : get().select(get().index - 1)),
   setLevels: (levels) => set({ levels }),
 }));

@@ -2,6 +2,32 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { localStore, STORAGE_KEYS } from '../os/storage';
 import type { AppId } from '../os/types';
+import type { ActivityType } from './activities';
+import type { FocusMode } from '../os/events';
+
+export interface IslandSettings {
+  size: 's' | 'm' | 'l';
+  speed: 'slow' | 'normal' | 'fast';
+  /** 'extended' shows the title of the main activity in the compact pill */
+  display: 'compact' | 'extended';
+  show: Record<ActivityType, boolean>;
+  colors: Record<ActivityType, string>;
+  notifications: { enabled: boolean; duration: number; preview: boolean; group: boolean };
+  /** activity types, most important first */
+  priorities: ActivityType[];
+  hoverPeek: boolean;
+}
+
+export const DEFAULT_ISLAND: IslandSettings = {
+  size: 'm',
+  speed: 'normal',
+  display: 'compact',
+  show: { music: true, timer: true, stopwatch: true, download: true, game: true, calendar: true },
+  colors: { music: '#ff375f', timer: '#ff9f0a', stopwatch: '#ffd60a', download: '#0a84ff', game: '#5cf2ff', calendar: '#30d158' },
+  notifications: { enabled: true, duration: 4, preview: true, group: true },
+  priorities: ['timer', 'game', 'download', 'music', 'stopwatch', 'calendar'],
+  hoverPeek: true,
+};
 
 export type ThemeMode = 'light' | 'dark' | 'auto';
 
@@ -17,6 +43,8 @@ export interface SettingsState {
   theme: ThemeMode;
   accent: string;
   wallpaper: string;
+  /** File id of a picture from the virtual file system used as wallpaper ('custom'). */
+  customWallpaperFileId: string | null;
   dockSize: number;
   dockMagnification: boolean;
   dockAutohide: boolean;
@@ -34,6 +62,11 @@ export interface SettingsState {
   volume: number;
   brightness: number;
   doNotDisturb: boolean;
+  focus: FocusMode;
+  island: IslandSettings;
+  /** apps currently installed (optional apps can be removed / reinstalled via the App-Galerie) */
+  installedApps: AppId[];
+  setIsland: (patch: Partial<IslandSettings>) => void;
   set: (patch: Partial<SettingsState>) => void;
   setUser: (patch: Partial<UserProfile>) => void;
   pinApp: (id: AppId) => void;
@@ -42,12 +75,13 @@ export interface SettingsState {
   reset: () => void;
 }
 
-export const DEFAULT_PINNED: AppId[] = ['finder', 'safari', 'notes', 'calendar', 'calculator', 'terminal', 'gamecenter', 'quest', 'settings'];
+export const DEFAULT_PINNED: AppId[] = ['finder', 'safari', 'notes', 'calendar', 'music', 'photos', 'signalpult', 'quest', 'settings'];
 
 const defaults = {
   theme: 'auto' as ThemeMode,
   accent: '#0a84ff',
   wallpaper: 'dynamic',
+  customWallpaperFileId: null as string | null,
   dockSize: 54,
   dockMagnification: true,
   dockAutohide: false,
@@ -56,7 +90,7 @@ const defaults = {
   animations: true,
   reduceTransparency: false,
   desktopIconSize: 64,
-  desktopApps: ['finder', 'quest', 'gamecenter'] as AppId[],
+  desktopApps: ['finder', 'signalpult', 'quest', 'gamecenter'] as AppId[],
   desktopSort: 'manual' as const,
   iconPositions: {},
   user: { name: 'Gast', avatar: '🧑‍💻', avatarColor: '#0a84ff', passwordHash: null, salt: null },
@@ -65,13 +99,21 @@ const defaults = {
   volume: 60,
   brightness: 100,
   doNotDisturb: false,
+  focus: 'normal' as FocusMode,
+  island: DEFAULT_ISLAND,
+  installedApps: ['draw', 'terminal', 'clock', 'reminders'] as AppId[],
 };
+
+/** Apps that can be uninstalled and installed again from the App-Galerie. */
+export const OPTIONAL_APPS: AppId[] = ['draw', 'terminal', 'clock', 'reminders'];
+export const isInstalled = (id: AppId, installed = useSettings.getState().installedApps) => !OPTIONAL_APPS.includes(id) || installed.includes(id);
 
 export const useSettings = create<SettingsState>()(
   persist(
     (set) => ({
       ...defaults,
       set: (patch) => set(patch),
+      setIsland: (patch) => set((s) => ({ island: { ...s.island, ...patch } })),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
       pinApp: (id) => set((s) => (s.pinnedApps.includes(id) ? s : { pinnedApps: [...s.pinnedApps, id] })),
       unpinApp: (id) => set((s) => ({ pinnedApps: s.pinnedApps.filter((a) => a !== id) })),
@@ -82,8 +124,28 @@ export const useSettings = create<SettingsState>()(
           else delete next[key];
           return { iconPositions: next };
         }),
-      reset: () => set((s) => ({ ...defaults, user: s.user })),
+      reset: () => set((s) => ({ ...defaults, user: s.user, installedApps: s.installedApps })),
     }),
-    { name: STORAGE_KEYS.settings, storage: localStore, version: 1 },
+    {
+      name: STORAGE_KEYS.settings,
+      storage: localStore,
+      version: 2,
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<SettingsState>;
+        return { ...current, ...p, island: { ...DEFAULT_ISLAND, ...(p.island ?? {}), show: { ...DEFAULT_ISLAND.show, ...(p.island?.show ?? {}) }, colors: { ...DEFAULT_ISLAND.colors, ...(p.island?.colors ?? {}) }, notifications: { ...DEFAULT_ISLAND.notifications, ...(p.island?.notifications ?? {}) } } };
+      },
+      // v1 → v2: new apps (Signalpult, Musik, Fotos …). Existing users keep their dock, Signalpult is added once.
+      migrate: (persisted, version) => {
+        const s = persisted as Partial<SettingsState>;
+        if (version < 2) {
+          const pinned = s.pinnedApps ?? DEFAULT_PINNED;
+          s.pinnedApps = pinned.includes('signalpult') ? pinned : [...pinned.filter((a) => a !== 'settings'), 'signalpult', ...(pinned.includes('settings') ? (['settings'] as AppId[]) : [])];
+          const desk = s.desktopApps ?? [];
+          s.desktopApps = desk.includes('signalpult') ? desk : [...desk, 'signalpult'];
+          s.customWallpaperFileId = null;
+        }
+        return s as SettingsState;
+      },
+    },
   ),
 );

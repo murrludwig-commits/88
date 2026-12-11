@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls, useMotionValue, useSpring, useTransform, type MotionValue } from 'framer-motion';
-import { useSettings } from '../stores/settings';
+import { useSettings, isInstalled } from '../stores/settings';
 import { useWindows, openApp } from '../stores/windows';
 import { useUI, type MenuItem } from '../stores/ui';
 import { useFs, TRASH } from '../stores/fs';
 import { APPS } from '../os/registry';
 import { AppIcon, LaunchpadIcon, TrashIcon } from '../os/AppIcon';
 import { DOCK_THEMES } from '../os/themes';
-import { useIsMobile } from '../os/hooks';
+import { useSplitView } from '../os/hooks';
 import { emptyTrash } from '../os/actions';
 import type { AppId } from '../os/types';
 
@@ -102,7 +102,7 @@ export function Dock() {
   const s = useSettings();
   const windows = useWindows((w) => w.windows);
   const trashFull = useFs((f) => Object.values(f.nodes).some((n) => n.parentId === TRASH));
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const mouseX = useMotionValue(Infinity);
   const [revealed, setRevealed] = useState(false);
   const [bounces, setBounces] = useState<Record<string, number>>({});
@@ -125,7 +125,7 @@ export function Dock() {
   const pinned = mobile
     ? [...MOBILE_PRIORITY.filter((a) => s.pinnedApps.includes(a)), ...s.pinnedApps.filter((a) => !MOBILE_PRIORITY.includes(a))].slice(0, 5)
     : s.pinnedApps;
-  const apps: AppId[] = [...pinned, ...[...running].filter((a) => !pinned.includes(a as AppId))] as AppId[];
+  const apps: AppId[] = ([...pinned, ...[...running].filter((a) => !pinned.includes(a as AppId))] as AppId[]).filter((a) => isInstalled(a, s.installedApps));
   const theme = DOCK_THEMES.find((t) => t.id === s.dockTheme) ?? DOCK_THEMES[0];
   const hidden = s.dockAutohide && !revealed && !mobile;
 

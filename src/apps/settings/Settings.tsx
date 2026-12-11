@@ -16,13 +16,19 @@ import { storageBreakdown } from '../../os/storage';
 import { dialogs } from '../../stores/ui';
 import { islandPush } from '../../stores/island';
 import { eraseEverything } from '../../os/actions';
-import { useIsMobile } from '../../os/hooks';
+import { useSplitView } from '../../os/hooks';
 import { useBattery } from '../../os/system';
+import { ACTIVITY_LABELS, type ActivityType } from '../../stores/activities';
+import { FOCUS_LABELS, notify } from '../../stores/notifications';
+import { DEFAULT_ISLAND } from '../../stores/settings';
+import type { FocusMode } from '../../os/events';
+import { ArrowUp, ArrowDown } from 'lucide-react';
 
-type Pane = 'profile' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Pane = 'profile' | 'island' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
 
 const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string }[] = [
   { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93' },
+  { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000' },
   { id: 'appearance', label: 'Erscheinungsbild', icon: Palette, color: '#1d1d1f' },
   { id: 'wallpaper', label: 'Hintergrundbild', icon: ImageIcon, color: '#40c8e0' },
   { id: 'dock', label: 'Dock', icon: PanelBottom, color: '#0a84ff' },
@@ -58,7 +64,7 @@ export default function Settings({ params }: WindowProps) {
   const [pane, setPane] = useState<Pane>((params?.pane as Pane) ?? 'appearance');
   const [query, setQuery] = useState('');
   const [mobileList, setMobileList] = useState(!params?.pane);
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
 
   useEffect(() => {
     if (params?.pane) {
@@ -77,7 +83,7 @@ export default function Settings({ params }: WindowProps) {
         <div className={`sidebar flex shrink-0 flex-col gap-0.5 p-2 ${mobile ? 'w-full' : 'w-[210px]'}`}>
           <div className="relative mb-2">
             <Search size={13} className="muted absolute left-2 top-1/2 -translate-y-1/2" />
-            <input className="input !h-7 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input !h-9 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <ProfileCard onClick={() => (setPane('profile'), setMobileList(false))} />
           {panes.map((p) => (
@@ -101,6 +107,7 @@ export default function Settings({ params }: WindowProps) {
             <h1 className="text-[20px] font-bold">{PANES.find((p) => p.id === pane)?.label}</h1>
           </div>
           {pane === 'profile' && <ProfilePane />}
+          {pane === 'island' && <IslandPane />}
           {pane === 'appearance' && <AppearancePane />}
           {pane === 'wallpaper' && <WallpaperPane />}
           {pane === 'dock' && <DockPane />}
@@ -205,6 +212,100 @@ function ProfilePane() {
           </div>
         </Row>
       </Group>
+    </>
+  );
+}
+
+function IslandPane() {
+  const s = useSettings();
+  const isl = s.island;
+  const types = Object.keys(ACTIVITY_LABELS) as ActivityType[];
+  const move = (t: ActivityType, dir: -1 | 1) => {
+    const list = [...isl.priorities];
+    const i = list.indexOf(t);
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    s.setIsland({ priorities: list });
+  };
+  const seg = <K extends string>(value: K, options: [K, string][], onChange: (v: K) => void) => (
+    <div className="segmented">
+      {options.map(([k, l]) => (
+        <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <Group title="Fokus">
+        <div className="grid grid-cols-5 gap-1.5 p-3 max-sm:grid-cols-3">
+          {(Object.keys(FOCUS_LABELS) as FocusMode[]).map((f) => (
+            <button key={f} className={`flex flex-col items-center gap-1 rounded-xl p-2 text-[12px] font-medium ${s.focus === f ? 'bg-[var(--accent)] text-white' : 'bg-[var(--input-bg)]'}`} onClick={() => s.set({ focus: f })}>
+              <span className="text-[20px]">{FOCUS_LABELS[f].icon}</span>
+              {FOCUS_LABELS[f].label}
+            </button>
+          ))}
+        </div>
+        <div className="muted border-t border-[var(--border)] px-3 py-2 text-[12px]">{FOCUS_LABELS[s.focus].description}. Gefilterte Mitteilungen landen still in der Mitteilungszentrale.</div>
+        <Row label="Nicht stören" hint="Unterdrückt alles außer kritischen Meldungen (Wecker, Timer)">
+          <Switch label="Nicht stören" on={s.doNotDisturb} onChange={(v) => s.set({ doNotDisturb: v })} />
+        </Row>
+      </Group>
+      <Group title="Darstellung">
+        <Row label="Größe">{seg(isl.size, [['s', 'Klein'], ['m', 'Mittel'], ['l', 'Groß']], (v) => s.setIsland({ size: v }))}</Row>
+        <Row label="Animationstempo">{seg(isl.speed, [['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']], (v) => s.setIsland({ speed: v }))}</Row>
+        <Row label="Live-Aktivität" hint="Erweitert zeigt zusätzlich den Titel in der Insel">{seg(isl.display, [['compact', 'Kompakt'], ['extended', 'Erweitert']], (v) => s.setIsland({ display: v }))}</Row>
+        <Row label="Vorschau beim Darüberfahren" hint="Am PC: Maus über die Insel zeigt Details">
+          <Switch label="Hover-Vorschau" on={isl.hoverPeek} onChange={(v) => s.setIsland({ hoverPeek: v })} />
+        </Row>
+      </Group>
+      <Group title="Aktivitäten: Anzeige, Farbe & Priorität">
+        {isl.priorities.map((t, i) => (
+          <Row key={t} label={`${i + 1}. ${ACTIVITY_LABELS[t]}`} hint={i === 0 ? 'Höchste Priorität – erscheint zuerst' : undefined}>
+            <div className="flex items-center gap-2">
+              <input aria-label={`Farbe ${ACTIVITY_LABELS[t]}`} type="color" value={isl.colors[t]} onChange={(e) => s.setIsland({ colors: { ...isl.colors, [t]: e.target.value } })} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0" />
+              <button className="icon-btn" aria-label="Höher priorisieren" disabled={i === 0} onClick={() => move(t, -1)}>
+                <ArrowUp size={14} />
+              </button>
+              <button className="icon-btn" aria-label="Niedriger priorisieren" disabled={i === isl.priorities.length - 1} onClick={() => move(t, 1)}>
+                <ArrowDown size={14} />
+              </button>
+              <Switch label={`${ACTIVITY_LABELS[t]} anzeigen`} on={isl.show[t]} onChange={(v) => s.setIsland({ show: { ...isl.show, [t]: v } })} />
+            </div>
+          </Row>
+        ))}
+        {types.filter((t) => !isl.priorities.includes(t)).length > 0 && (
+          <div className="p-2">
+            <button className="btn" onClick={() => s.setIsland({ priorities: DEFAULT_ISLAND.priorities })}>
+              Prioritäten zurücksetzen
+            </button>
+          </div>
+        )}
+      </Group>
+      <Group title="Mitteilungen in der Island">
+        <Row label="Mitteilungen anzeigen">
+          <Switch label="Mitteilungen in der Island" on={isl.notifications.enabled} onChange={(v) => s.setIsland({ notifications: { ...isl.notifications, enabled: v } })} />
+        </Row>
+        <Row label="Anzeigedauer" hint={`${isl.notifications.duration} Sekunden (kritische Meldungen doppelt so lange)`}>
+          <input aria-label="Anzeigedauer" type="range" min={2} max={10} value={isl.notifications.duration} onChange={(e) => s.setIsland({ notifications: { ...isl.notifications, duration: Number(e.target.value) } })} className="range w-[150px]" />
+        </Row>
+        <Row label="Inhalt anzeigen" hint="Aus: nur „Mitteilung“ statt Vorschautext">
+          <Switch label="Vorschau" on={isl.notifications.preview} onChange={(v) => s.setIsland({ notifications: { ...isl.notifications, preview: v } })} />
+        </Row>
+        <Row label="Mehrere Meldungen einer App gruppieren">
+          <Switch label="Gruppieren" on={isl.notifications.group} onChange={(v) => s.setIsland({ notifications: { ...isl.notifications, group: v } })} />
+        </Row>
+        <Row label="Testmitteilung">
+          <button className="btn" onClick={() => notify({ title: 'Testmitteilung', body: 'So sieht eine Mitteilung in der Dynamic Island aus.', appId: 'settings' })}>
+            Senden
+          </button>
+        </Row>
+      </Group>
+      <button className="btn" onClick={() => s.setIsland(DEFAULT_ISLAND)}>
+        Island-Einstellungen zurücksetzen
+      </button>
     </>
   );
 }

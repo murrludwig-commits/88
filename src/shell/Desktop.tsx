@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { useSettings } from '../stores/settings';
+import { useSettings, isInstalled } from '../stores/settings';
 import { childrenOf, DESKTOP, TRASH, useFs, type FsNode } from '../stores/fs';
 import { APPS } from '../os/registry';
 import { AppIcon, FileIcon, FolderIcon } from '../os/AppIcon';
 import { openApp, MENUBAR_H } from '../stores/windows';
 import { useUI, type MenuItem } from '../stores/ui';
 import { newFolder, newTextFile, openNode, renameNode } from '../os/actions';
-import { useIsMobile, useViewport } from '../os/hooks';
+import { useSplitView, useViewport } from '../os/hooks';
 import type { AppId } from '../os/types';
 import { currentWallpaper } from './Wallpaper';
 import { useLongPress } from './ContextMenu';
@@ -23,7 +23,7 @@ interface DesktopItem {
 export function Desktop() {
   const s = useSettings();
   const nodes = useFs((st) => st.nodes);
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const vp = useViewport();
   const [selected, setSelected] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -31,13 +31,13 @@ export function Desktop() {
   const darkWall = currentWallpaper(s.wallpaper).dark;
 
   const items: DesktopItem[] = useMemo(() => {
-    const apps: DesktopItem[] = s.desktopApps.map((id) => ({ key: `app:${id}`, label: APPS[id].name, kind: 'app', appId: id }));
+    const apps: DesktopItem[] = s.desktopApps.filter((id) => isInstalled(id, s.installedApps)).map((id) => ({ key: `app:${id}`, label: APPS[id].name, kind: 'app', appId: id }));
     const files: DesktopItem[] = childrenOf(nodes, DESKTOP).map((n) => ({ key: n.id, label: n.name, kind: n.kind, node: n }));
     let all = [...apps, ...files];
     if (s.desktopSort === 'name') all = all.sort((a, b) => a.label.localeCompare(b.label, 'de'));
     if (s.desktopSort === 'type') all = all.sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'de'));
     return all;
-  }, [s.desktopApps, nodes, s.desktopSort]);
+  }, [s.desktopApps, s.installedApps, nodes, s.desktopSort]);
 
   const cellW = s.desktopIconSize + 40;
   const cellH = s.desktopIconSize + 44;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Save, FolderOpen, ZoomIn, ZoomOut } from 'lucide-react';
 import type { WindowProps } from '../../os/types';
 import { useWindowCtx } from '../../shell/Window';
-import { useFs, extOf, DOCUMENTS, pathOf } from '../../stores/fs';
+import { useFs, extOf, DOCUMENTS, pathOf, isImage, imageSrc } from '../../stores/fs';
 import { openApp } from '../../stores/windows';
 
 export default function TextEdit({ params }: WindowProps) {
@@ -14,7 +14,7 @@ export default function TextEdit({ params }: WindowProps) {
   const [saved, setSaved] = useState(true);
   const [zoom, setZoom] = useState(1);
   const timer = useRef<number | undefined>(undefined);
-  const isImage = node && extOf(node.name) === 'svg';
+  const showImage = !!node && isImage(node);
 
   useEffect(() => {
     setTitle(node ? node.name + (saved ? '' : ' — Bearbeitet') : 'Unbenannt');
@@ -41,7 +41,7 @@ export default function TextEdit({ params }: WindowProps) {
   if (fileId && !node)
     return <div className="muted flex h-full items-center justify-center">Die Datei wurde gelöscht oder verschoben.</div>;
 
-  if (isImage)
+  if (showImage)
     return (
       <div className="flex h-full flex-col">
         <div className="toolbar flex h-9 items-center gap-1 px-2">
@@ -50,7 +50,7 @@ export default function TextEdit({ params }: WindowProps) {
           <span className="muted text-[12px] tabular-nums">{Math.round(zoom * 100)} %</span>
         </div>
         <div className="scroll flex flex-1 items-center justify-center bg-[var(--input-bg)] p-4">
-          <img alt={node!.name} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} className="rounded shadow-lg" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(node!.content ?? '')}`} />
+          <img alt={node!.name} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} className="rounded shadow-lg" src={imageSrc(node) ?? ''} />
         </div>
       </div>
     );
@@ -59,11 +59,11 @@ export default function TextEdit({ params }: WindowProps) {
   return (
     <div className="flex h-full flex-col">
       <div className="toolbar flex h-9 items-center gap-2 px-2 text-[12px]">
-        <button className="btn !h-6" onClick={() => save()}>
+        <button className="btn !h-8" onClick={() => save()}>
           {saved ? <Check size={13} /> : <Save size={13} />} {saved ? 'Gesichert' : 'Sichern'}
         </button>
         {node && (
-          <button className="btn btn-ghost !h-6" onClick={() => openApp('finder', { folderId: node.parentId, select: node.id })}>
+          <button className="btn btn-ghost !h-8" onClick={() => openApp('finder', { folderId: node.parentId, select: node.id })}>
             <FolderOpen size={13} /> {pathOf(nodes, node.parentId!).map((p) => p.name).join(' › ')}
           </button>
         )}

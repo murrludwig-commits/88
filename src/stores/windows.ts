@@ -3,6 +3,9 @@ import type { AppId, WindowState } from '../os/types';
 import { APPS } from '../os/registry';
 import { uid } from '../os/utils';
 import { islandPush } from './island';
+import { bus } from '../os/events';
+import { screenSize } from '../os/hooks';
+import { isInstalled } from './settings';
 
 export type SnapZone = 'left' | 'right' | 'top' | null;
 
@@ -39,6 +42,10 @@ export const useWindows = create<WindowStore>()((set, get) => ({
 
   open: (appId, params) => {
     const app = APPS[appId];
+    if (!isInstalled(appId)) {
+      islandPush({ kind: 'system', icon: '📦', title: `${app.name} ist nicht installiert`, body: 'Im Navigator unter „App-Galerie“ installieren' });
+      return '';
+    }
     const { windows, topZ } = get();
     if (app.single) {
       const existing = windows.find((w) => w.appId === appId);
@@ -54,8 +61,7 @@ export const useWindows = create<WindowStore>()((set, get) => ({
         return existing.id;
       }
     }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const { w: vw, h: vh } = screenSize();
     const w = Math.min(app.defaultSize.w, vw - 40);
     const h = Math.min(app.defaultSize.h, vh - MENUBAR_H - 110);
     const cascade = (windows.length % 6) * 28;
@@ -72,11 +78,12 @@ export const useWindows = create<WindowStore>()((set, get) => ({
       h,
       z: topZ + 1,
       minimized: false,
-      maximized: vw < 768,
+      maximized: vw < 700, // iPad Split View / Slide Over: windows fill the narrow pane
       params,
     };
     set({ windows: [...windows, win], topZ: topZ + 1, focusedId: id });
     islandPush({ kind: 'launch', appId, label: app.name });
+    bus.emit('app:launch', { appId });
     return id;
   },
 
@@ -84,7 +91,7 @@ export const useWindows = create<WindowStore>()((set, get) => ({
     set((s) => {
       const closing = s.windows.find((w) => w.id === id);
       if (closing && !s.windows.some((w) => w.id !== id && w.appId === closing.appId))
-        islandPush({ kind: 'close', appId: closing.appId, label: APPS[closing.appId].name });
+        (islandPush({ kind: 'close', appId: closing.appId, label: APPS[closing.appId].name }), bus.emit('app:close', { appId: closing.appId }));
       const windows = s.windows.filter((w) => w.id !== id);
       return { windows, focusedId: s.focusedId === id ? topVisible(windows) : s.focusedId };
     }),

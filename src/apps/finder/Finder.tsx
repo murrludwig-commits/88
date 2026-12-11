@@ -8,7 +8,8 @@ import {
   pathOf,
   nodeSize,
   fileKind,
-  extOf,
+  imageSrc,
+  isImage,
   isDescendant,
   ROOT,
   DESKTOP,
@@ -25,7 +26,7 @@ import { FileIcon, FolderIcon } from '../../os/AppIcon';
 import { formatBytes, formatDateTime } from '../../os/utils';
 import { openNode, renameNode, newFolder, newTextFile, emptyTrash } from '../../os/actions';
 import { useUI, type MenuItem } from '../../stores/ui';
-import { useIsMobile } from '../../os/hooks';
+import { useSplitView } from '../../os/hooks';
 
 type SortKey = 'name' | 'modified' | 'size' | 'kind';
 const FAVORITES = [
@@ -42,7 +43,7 @@ export default function Finder({ params }: WindowProps) {
   const { setTitle } = useWindowCtx();
   const nodes = useFs((f) => f.nodes);
   const fs = useFs.getState();
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const [history, setHistory] = useState<string[]>([(params?.folderId as string) ?? DESKTOP]);
   const [hIndex, setHIndex] = useState(0);
   const [view, setView] = useState<'icons' | 'list'>('icons');
@@ -233,7 +234,7 @@ export default function Finder({ params }: WindowProps) {
             <ChevronRight size={18} />
           </button>
           {mobile ? (
-            <select className="input !h-7 max-w-[130px]" value={folderId} onChange={(e) => navigate(e.target.value)} aria-label="Ort">
+            <select className="input !h-9 max-w-[130px]" value={folderId} onChange={(e) => navigate(e.target.value)} aria-label="Ort">
               {[...FAVORITES.map((f) => f.id), ROOT, TRASH].map((id) => (
                 <option key={id} value={id}>
                   {nodes[id].name}
@@ -286,14 +287,14 @@ export default function Finder({ params }: WindowProps) {
           </button>
           <div className="relative w-[150px] max-sm:w-[110px]">
             <Search size={13} className="muted absolute left-2 top-1/2 -translate-y-1/2" />
-            <input className="input !h-7 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input !h-9 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>
 
         {inTrash && (
           <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--panel)] px-3 py-1.5 text-[12px]">
             <span className="muted">Objekte im Papierkorb können zurückgelegt oder endgültig gelöscht werden.</span>
-            <button className="btn !h-6" disabled={items.length === 0} onClick={emptyTrash}>
+            <button className="btn !h-8" disabled={items.length === 0} onClick={emptyTrash}>
               Entleeren
             </button>
           </div>
@@ -395,8 +396,8 @@ export default function Finder({ params }: WindowProps) {
           {preview && sel && (
             <div className="scroll w-[220px] shrink-0 border-l border-[var(--border)] p-4 max-sm:hidden">
               <div className="flex justify-center">
-                {sel.kind === 'file' && extOf(sel.name) === 'svg' ? (
-                  <img alt={sel.name} className="max-h-[140px] max-w-full rounded-md shadow" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sel.content ?? '')}`} />
+                {imageSrc(sel) ? (
+                  <img alt={sel.name} className="max-h-[140px] max-w-full rounded-md shadow" src={imageSrc(sel)!} />
                 ) : (
                   icon(sel, 90)
                 )}
@@ -405,7 +406,7 @@ export default function Finder({ params }: WindowProps) {
               <div className="muted text-center text-[11px]">
                 {fileKind(sel)} · {formatBytes(nodeSize(nodes, sel.id))}
               </div>
-              {sel.kind === 'file' && extOf(sel.name) !== 'svg' && (
+              {sel.kind === 'file' && !isImage(sel) && (
                 <pre className="card mt-3 max-h-[160px] overflow-hidden whitespace-pre-wrap p-2 font-sans text-[11px] leading-snug">{sel.content?.slice(0, 400) || 'Leeres Dokument'}</pre>
               )}
               <div className="mt-3 space-y-1 text-[11px]">

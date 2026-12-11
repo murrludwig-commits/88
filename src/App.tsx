@@ -17,6 +17,8 @@ import { WidgetLayer } from './shell/Widgets';
 import { Boot, Shutdown } from './shell/Boot';
 import { LockScreen } from './shell/LockScreen';
 import { lockScreen } from './os/actions';
+import { useScheduler } from './os/scheduler';
+import { initActivitySources } from './os/activitySources';
 
 function useGlobalShortcuts() {
   useEffect(() => {
@@ -49,6 +51,10 @@ export default function App() {
   useApplyTheme();
   useGlobalShortcuts();
   const phase = useUI((s) => s.phase);
+  // Alarms, timers and reminders keep running on the lock screen too
+  useScheduler(phase === 'desktop' || phase === 'locked');
+  // Central activity manager: music, timers, stopwatch, downloads, game, calendar → Dynamic Island
+  useEffect(() => (phase === 'desktop' ? initActivitySources() : undefined), [phase]);
 
   useEffect(() => {
     const block = (e: Event) => e.preventDefault();
@@ -68,7 +74,7 @@ export default function App() {
         >
           <Wallpaper />
           {phase === 'desktop' && (
-            <>
+            <div className="os-screen">
               <Desktop />
               <WidgetLayer />
               <WindowLayer />
@@ -81,7 +87,7 @@ export default function App() {
               <NotificationCenter />
               <ContextMenuLayer />
               <AboutDialog />
-            </>
+            </div>
           )}
         </motion.div>
       )}

@@ -140,10 +140,21 @@ export function nodeSize(nodes: Record<string, FsNode>, id: string): number {
 
 export const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
 
+export const IMAGE_EXTS = ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif'];
+export const isImage = (n: FsNode) => n.kind === 'file' && IMAGE_EXTS.includes(extOf(n.name));
+
+/** Returns a safe <img> src for an image file, or null. Raster images are stored as data: URLs. */
+export function imageSrc(n: FsNode | undefined): string | null {
+  if (!n || !isImage(n) || !n.content) return null;
+  if (extOf(n.name) === 'svg') return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(n.content)}`;
+  return /^data:image\/(png|jpe?g|webp|gif);base64,/.test(n.content) ? n.content : null;
+}
+
 export const fileKind = (n: FsNode) => {
   if (n.kind === 'folder') return 'Ordner';
   const ext = extOf(n.name);
-  if (ext === 'svg') return 'Bild';
+  if (ext === 'svg') return 'Vektorbild';
+  if (IMAGE_EXTS.includes(ext)) return `${ext.toUpperCase()}-Bild`;
   if (ext === 'md') return 'Markdown-Dokument';
   if (ext === 'txt') return 'Textdokument';
   return ext ? `${ext.toUpperCase()}-Datei` : 'Dokument';

@@ -10,14 +10,14 @@ import { LEVELS } from '../quest/levels';
 import { WALLPAPERS, DOCK_THEMES, wallpaperCss } from '../../os/themes';
 import { AppIcon } from '../../os/AppIcon';
 import { APPS } from '../../os/registry';
-import { useIsMobile } from '../../os/hooks';
+import { useSplitView } from '../../os/hooks';
 
 type Tab = 'overview' | 'levels' | 'achievements' | 'stats' | 'unlocks';
 
 export default function GameCenter(_: WindowProps) {
   const g = useGame();
   const s = useSettings();
-  const mobile = useIsMobile();
+  const mobile = useSplitView();
   const [tab, setTab] = useState<Tab>('overview');
   const done = Object.values(g.levels).filter((l) => l.completed).length;
   const stars = Object.values(g.levels).reduce((a, l) => a + l.stars, 0);
@@ -149,7 +149,7 @@ export default function GameCenter(_: WindowProps) {
                       <span className="muted">Noch nicht gespielt</span>
                     )}
                     {!locked && (
-                      <button className="btn !h-6" onClick={() => openApp('quest', { level: n, t: Date.now() })}>
+                      <button className="btn !h-8" onClick={() => openApp('quest', { level: n, t: Date.now() })}>
                         Spielen
                       </button>
                     )}
@@ -230,7 +230,7 @@ export default function GameCenter(_: WindowProps) {
                     </div>
                     <div className="flex items-center justify-between p-2">
                       <span className="text-[12px] font-medium">{w.name}</span>
-                      <button className="btn !h-6 !px-2 text-[11px]" disabled={!ok || s.wallpaper === w.id} onClick={() => s.set({ wallpaper: w.id })}>
+                      <button className="btn !h-8 !px-2 text-[11px]" disabled={!ok || s.wallpaper === w.id} onClick={() => s.set({ wallpaper: w.id })}>
                         {s.wallpaper === w.id ? 'Aktiv' : 'Anwenden'}
                       </button>
                     </div>
@@ -249,7 +249,7 @@ export default function GameCenter(_: WindowProps) {
                     </div>
                     <div className="mt-1 text-[12px] font-medium">{d.name}</div>
                     <div className="muted text-[10px]">{ok ? 'Freigeschaltet' : describeUnlock(d.unlock)}</div>
-                    <button className="btn mt-1 !h-6 w-full text-[11px]" disabled={!ok || s.dockTheme === d.id} onClick={() => s.set({ dockTheme: d.id })}>
+                    <button className="btn mt-1 !h-8 w-full text-[11px]" disabled={!ok || s.dockTheme === d.id} onClick={() => s.set({ dockTheme: d.id })}>
                       {s.dockTheme === d.id ? 'Aktiv' : 'Anwenden'}
                     </button>
                   </div>

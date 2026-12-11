@@ -7,8 +7,10 @@ import { useGame } from '../stores/game';
 import { useNotes } from '../stores/notes';
 import { useCalendar } from '../stores/calendar';
 import { useSettings } from '../stores/settings';
+import { useClock } from '../stores/clock';
+import { useReminders } from '../stores/reminders';
 
-const stores = [useFs, useGame, useNotes, useCalendar];
+const stores = [useFs, useGame, useNotes, useCalendar, useClock, useReminders];
 const allHydrated = () => stores.every((s) => s.persist.hasHydrated());
 
 /** Boot sequence: dark screen → logo glows up → progress → lock screen. Click or any key skips. */
