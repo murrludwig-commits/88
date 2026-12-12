@@ -20,7 +20,7 @@ import { LockScreen } from './shell/LockScreen';
 import { useScheduler } from './os/scheduler';
 import { initActivitySources } from './os/activitySources';
 import { startUpdateService } from './stores/updates';
-import { UpdateInstallScreen, WhatsNewSheet } from './shell/UpdateScreens';
+import { UpdateInstallScreen, WhatsNewSheet, DeviceMigrationScreen } from './shell/UpdateScreens';
 import { useKeyboardShortcuts } from './os/shortcuts';
 import { useIPadGestures } from './os/gestures';
 import { ShortcutsOverlay } from './shell/ShortcutsOverlay';
@@ -96,6 +96,7 @@ export default function App() {
       )}
       <AnimatePresence>{phase === 'locked' && <LockScreen key="lock" />}</AnimatePresence>
       <UpdateInstallScreen />
+      <DeviceMigrationScreen />
       <AnimatePresence>{phase === 'boot' && <Boot key="boot" />}</AnimatePresence>
       {phase === 'shutdown' && <Shutdown />}
       <DialogLayer />

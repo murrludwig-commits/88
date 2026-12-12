@@ -1,3 +1,4 @@
+import { useDisk } from '../../stores/device';
 import { touchDragStart } from '../../os/dragdrop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, LayoutGrid, List, Search, FolderPlus, FilePlus, Monitor, FileText, Download, Image as ImageIcon, Music, HardDrive, Trash2, PanelRight, ArrowUpDown } from 'lucide-react';
@@ -19,8 +20,6 @@ import {
   PICTURES,
   MUSIC,
   TRASH,
-  DISK_CAPACITY,
-  SYSTEM_USAGE,
   type FsNode,
 } from '../../stores/fs';
 import { FileIcon, FolderIcon } from '../../os/AppIcon';
@@ -104,7 +103,9 @@ export default function Finder({ params }: WindowProps) {
   }, [nodes, folderId, query, sort]);
 
   const sel = selected ? nodes[selected] : null;
-  const used = SYSTEM_USAGE + nodeSize(nodes, ROOT) + nodeSize(nodes, TRASH);
+  const disk = useDisk();
+  const DISK_CAPACITY = disk.capacity;
+  const used = disk.systemTotal + nodeSize(nodes, ROOT) + nodeSize(nodes, TRASH);
 
   const moveTo = (id: string, target: string) => {
     if (target === TRASH) fs.trash(id);

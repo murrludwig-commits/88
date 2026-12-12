@@ -5,6 +5,8 @@
  * - Installing downloads the new index.html and every file it references (so the restart is quick and
  *   the progress is real), then reloads with a cache-busting address so the new version starts.
  * Where version.json cannot be reached (e.g. inside the claude.ai viewer) the check says so honestly.
+ * On top of that come the simulated system updates 2.2.0 … 20.1.1 (see stores/device.ts): one becomes
+ * available every `checkInterval` minutes after the previous one was installed.
  */
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -13,6 +15,10 @@ import { APP_VERSION, BUILD_ID, BUILD_DATE } from '../os/releases';
 import { notify } from './notifications';
 import { islandPush } from './island';
 import { useUI } from './ui';
+import { useFs, nodeSize, ROOT, TRASH } from './fs';
+import {
+  useDevice, SIM_RELEASES, nextSim, installedSim, installBlocker, applySimInstall, upgradeDevice, deviceById, type SimRelease,
+} from './device';
 
 export interface RemoteVersion {
   version: string;
@@ -38,6 +44,12 @@ interface UpdateState {
   history: { version: string; build: string; date: string; firstSeen: number }[];
   /** release the "What's new" sheet was shown for */
   seenWhatsNew: string | null;
+  /** a simulated system update waiting to be installed (transient) */
+  sim: SimRelease | null;
+  /** why the waiting simulated update cannot be installed right now (transient) */
+  blocked: ReturnType<typeof installBlocker>;
+  /** device the data is being moved to (transient, shows the migration screen) */
+  migrating: string | null;
   set: (p: Partial<UpdateState>) => void;
 }
 
@@ -56,6 +68,9 @@ export const useUpdates = create<UpdateState>()(
       error: '',
       history: [],
       seenWhatsNew: null,
+      sim: null,
+      blocked: null,
+      migrating: null,
       set: (p) => set(p),
     }),
     {
@@ -90,22 +105,137 @@ export async function checkForUpdates(opts: { silent?: boolean } = {}) {
     const remote = (await r.json()) as RemoteVersion;
     if (!remote?.build) throw new Error('ungültige Antwort');
     const newer = remote.build !== BUILD_ID && new Date(remote.date).getTime() > new Date(BUILD_DATE).getTime();
-    st.set({ status: newer ? 'available' : 'current', remote, lastCheck: Date.now() });
+    st.set({ status: newer ? 'available' : 'current', remote, lastCheck: Date.now(), sim: null });
+    if (!newer && offerSim(opts)) return 'available';
     if (newer && !opts.silent && useUpdates.getState().notifyOnUpdate && useUpdates.getState().notifiedBuild !== remote.build) {
       st.set({ notifiedBuild: remote.build });
       notify({ title: `Aurora OS ${remote.version} ist verfügbar`, body: 'Einstellungen → Softwareupdate', appId: 'settings', priority: 'high' });
     }
     return newer ? 'available' : 'current';
   } catch (e) {
-    st.set({ status: 'unreachable', lastCheck: Date.now(), error: (e as Error).name === 'AbortError' ? 'Zeitüberschreitung' : (e as Error).message });
+    st.set({ status: 'unreachable', remote: null, lastCheck: Date.now(), error: (e as Error).name === 'AbortError' ? 'Zeitüberschreitung' : (e as Error).message });
+    if (offerSim(opts)) return 'available';
     return 'unreachable';
   }
+}
+
+/* ------------------------------------------------------------------ simulated system updates */
+
+/** The version the system shows: the installed simulated release, else the real build. */
+export const displayVersion = () => installedSim()?.version ?? APP_VERSION;
+export function useDisplayVersion() {
+  const i = useDevice((d) => d.installed);
+  return SIM_RELEASES[i]?.version ?? APP_VERSION;
+}
+export const codename = () => installedSim()?.codename ?? 'Polarlicht';
+
+const userBytes = () => {
+  const n = useFs.getState().nodes;
+  return nodeSize(n, ROOT) + nodeSize(n, TRASH);
+};
+
+/** If the next simulated update is due, offer it. Returns true when one is waiting. */
+function offerSim(opts: { silent?: boolean }) {
+  const dev = useDevice.getState();
+  const next = nextSim();
+  if (!dev.enabled || !next || Date.now() < dev.nextAt) return false;
+  const st = useUpdates.getState();
+  st.set({ status: 'available', sim: next, blocked: installBlocker(next, userBytes()), error: '' });
+  const key = `sim-${next.version}`;
+  if (!opts.silent && st.notifyOnUpdate && st.notifiedBuild !== key) {
+    st.set({ notifiedBuild: key });
+    notify({
+      title: `Aurora OS ${next.version} ist verfügbar`,
+      body: `${next.title} · ${formatGB(next.sizeGB)}`,
+      appId: 'settings',
+      priority: next.kind === 'major' ? 'high' : 'normal',
+    });
+  }
+  return true;
+}
+
+export const formatGB = (gb: number) => (gb < 1 ? `${Math.round(gb * 1024)} MB` : `${gb.toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB`);
+
+/** Re-check whether the waiting simulated update fits now (after freeing space or upgrading). */
+export function refreshBlocker() {
+  const st = useUpdates.getState();
+  if (st.sim) st.set({ blocked: installBlocker(st.sim, userBytes()) });
+}
+
+async function installSim(r: SimRelease) {
+  const blocked = installBlocker(r, userBytes());
+  if (blocked) {
+    useUpdates.getState().set({ blocked });
+    islandPush({
+      kind: 'system',
+      icon: blocked.reason === 'chip' ? '💻' : '💾',
+      title: blocked.reason === 'chip' ? 'Neueres Gerät nötig' : 'Nicht genügend Speicher',
+      body: blocked.reason === 'chip' ? `Aurora OS ${r.version} braucht einen neueren Chip` : `${formatGB(blocked.needGB)} nötig, ${formatGB(blocked.freeGB)} frei`,
+    });
+    return;
+  }
+  const st = useUpdates.getState();
+  st.set({ status: 'downloading', progress: 0, error: '', blocked: null });
+  islandPush({ kind: 'system', icon: '⬇️', title: 'Update wird geladen …', body: `Aurora OS ${r.version} · ${formatGB(r.sizeGB)}` });
+  // download time grows with the size: about 0.6 s per GB, 2.5 … 9 s
+  const ms = Math.min(9000, Math.max(2500, r.sizeGB * 600));
+  const t0 = Date.now();
+  await new Promise<void>((done) => {
+    const id = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t0) / ms);
+      useUpdates.getState().set({ progress: p });
+      if (p >= 1) (clearInterval(id), done());
+    }, 100);
+  });
+  useUpdates.getState().set({ status: 'installing', progress: 0 });
+  const t1 = Date.now();
+  const installMs = r.kind === 'major' ? 4200 : r.kind === 'minor' ? 2800 : 1800;
+  await new Promise<void>((done) => {
+    const id = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t1) / installMs);
+      useUpdates.getState().set({ progress: p });
+      if (p >= 1) (clearInterval(id), done());
+    }, 100);
+  });
+  const index = SIM_RELEASES.indexOf(r);
+  applySimInstall(index);
+  useDevice.getState().set({ nextAt: Date.now() + Math.max(1, useUpdates.getState().checkInterval || 5) * 60_000 });
+  const u = useUpdates.getState();
+  u.set({
+    status: 'current',
+    sim: null,
+    blocked: null,
+    progress: 0,
+    history: [{ version: r.version, build: `sim-${r.version}`, date: new Date().toISOString(), firstSeen: Date.now() }, ...u.history].slice(0, 120),
+  });
+  islandPush({ kind: 'system', icon: '✅', title: `Aurora OS ${r.version} installiert`, body: r.title });
+}
+
+/** Move to a newer virtual device, with the transfer screen. */
+export async function migrateTo(id: string) {
+  const st = useUpdates.getState();
+  if (st.migrating) return;
+  st.set({ migrating: id, progress: 0 });
+  const t0 = Date.now();
+  const ms = 5200;
+  await new Promise<void>((done) => {
+    const iv = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t0) / ms);
+      useUpdates.getState().set({ progress: p });
+      if (p >= 1) (clearInterval(iv), done());
+    }, 100);
+  });
+  upgradeDevice(id);
+  useUpdates.getState().set({ migrating: null, progress: 0 });
+  refreshBlocker();
+  islandPush({ kind: 'system', icon: '💻', title: `Willkommen auf deinem ${deviceById(id).name}`, body: `${deviceById(id).storageGB >= 1024 ? deviceById(id).storageGB / 1024 + ' TB' : deviceById(id).storageGB + ' GB'} · ${deviceById(id).chip}` });
 }
 
 /** Download the new version (index + all referenced files), then restart into it. */
 export async function installUpdate() {
   const st = useUpdates.getState();
   if (st.status === 'downloading' || st.status === 'installing') return;
+  if (st.sim) return installSim(st.sim);
   st.set({ status: 'downloading', progress: 0, error: '' });
   islandPush({ kind: 'system', icon: '⬇️', title: 'Update wird geladen …', body: st.remote ? `Aurora OS ${st.remote.version}` : undefined });
   try {
