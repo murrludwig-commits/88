@@ -1,7 +1,7 @@
 import { Users, UserPlus, ShieldCheck as ShieldIcon, DownloadCloud, CheckCircle2, Loader2, Upload, FileDown, History, AlertTriangle } from 'lucide-react';
 import { currentAccount, listAccounts, saveAccounts, upsertAccount, switchUser, deleteAccountData, activeUserId, isAdmin, GUEST_ID, type Account, type Role } from '../../os/accounts';
 import { eraseDevice } from '../../os/actions';
-import { useUpdates, checkForUpdates, installUpdate } from '../../stores/updates';
+import { useUpdates, checkForUpdates, installUpdate, CHECK_INTERVALS } from '../../stores/updates';
 import { APP_VERSION, BUILD_ID, BUILD_DATE, RELEASES } from '../../os/releases';
 import { downloadBackup, restoreBackup } from '../../os/backup';
 import { relativeTime } from '../../os/utils';
@@ -67,7 +67,7 @@ const SECTIONS: Section[] = ['Konto', 'Allgemein', 'Darstellung', 'Funktionen'];
 const SEARCH_INDEX: [string, Pane][] = [
   ['Name', 'profile'], ['Profilbild', 'profile'], ['Sperrbildschirm-PIN', 'profile'], ['Face ID', 'profile'], ['Face-ID-Demo ohne Kamera', 'profile'], ['Mit Face ID geschützte Apps', 'profile'],
   ['Benutzer hinzufügen', 'users'], ['Gastzugang', 'users'], ['Administrator', 'users'],
-  ['Nach Updates suchen', 'updates'], ['Automatisch nach Updates suchen', 'updates'], ['Beim Sperren automatisch installieren', 'updates'], ['Datensicherung erstellen', 'updates'], ['Datensicherung wiederherstellen', 'updates'], ['Was ist neu', 'updates'], ['Update-Verlauf', 'updates'],
+  ['Nach Updates suchen', 'updates'], ['Automatisch nach Updates suchen', 'updates'], ['Suchen alle', 'updates'], ['Beim Sperren automatisch installieren', 'updates'], ['Datensicherung erstellen', 'updates'], ['Datensicherung wiederherstellen', 'updates'], ['Was ist neu', 'updates'], ['Update-Verlauf', 'updates'],
   ['Darstellung hell dunkel automatisch', 'appearance'], ['Akzentfarbe', 'appearance'], ['Transparenz', 'appearance'],
   ['Hintergrundbild', 'wallpaper'], ['Dock-Größe', 'dock'], ['Dock automatisch ausblenden', 'dock'], ['Dock-Design', 'dock'],
   ['Schreibtischsymbole', 'desktop'], ['Widgets', 'desktop'], ['Animationen', 'animations'],
@@ -1305,9 +1305,20 @@ function UpdatesPane() {
       )}
 
       <Group title="Automatische Updates">
-        <Row label="Automatisch nach Updates suchen" hint={u.lastCheck ? `Zuletzt geprüft ${relativeTime(u.lastCheck)}` : 'Beim Start und alle 30 Minuten'}>
+        <Row label="Automatisch nach Updates suchen" hint={u.lastCheck ? `Zuletzt geprüft ${relativeTime(u.lastCheck)}` : `Beim Start und alle ${u.checkInterval} Minuten`}>
           <Switch label="Automatisch nach Updates suchen" on={u.autoCheck} onChange={(v) => u.set({ autoCheck: v })} />
         </Row>
+        {u.autoCheck && (
+          <Row label="Suchen alle" hint="Wie oft Aurora OS im Hintergrund nach einer neuen Version fragt. Ein Update erscheint nur, wenn wirklich eine neue Version veröffentlicht wurde.">
+            <div className="segmented">
+              {CHECK_INTERVALS.map((n) => (
+                <button key={n} className={u.checkInterval === n ? 'on' : ''} onClick={() => u.set({ checkInterval: n })}>
+                  {n === 60 ? '1 Std.' : `${n} Min.`}
+                </button>
+              ))}
+            </div>
+          </Row>
+        )}
         <Row label="Beim Sperren automatisch installieren" hint="Ein verfügbares Update wird installiert, wenn du das iPad sperrst – so stört es nie.">
           <Switch label="Beim Sperren automatisch installieren" on={u.autoInstall} onChange={(v) => u.set({ autoInstall: v })} />
         </Row>

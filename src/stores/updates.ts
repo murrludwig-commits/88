@@ -23,6 +23,10 @@ export type UpdateStatus = 'idle' | 'checking' | 'current' | 'available' | 'unre
 
 interface UpdateState {
   autoCheck: boolean;
+  /** minutes between automatic checks */
+  checkInterval: number;
+  /** build we already announced, so a waiting update is reported only once */
+  notifiedBuild: string | null;
   autoInstall: boolean;
   notifyOnUpdate: boolean;
   lastCheck: number | null;
@@ -41,6 +45,8 @@ export const useUpdates = create<UpdateState>()(
   persist(
     (set) => ({
       autoCheck: true,
+      checkInterval: 5,
+      notifiedBuild: null,
       autoInstall: false,
       notifyOnUpdate: true,
       lastCheck: null,
@@ -55,7 +61,7 @@ export const useUpdates = create<UpdateState>()(
     {
       name: 'aurora.updates',
       storage: createJSONStorage(() => userLocalStorage),
-      partialize: ({ autoCheck, autoInstall, notifyOnUpdate, lastCheck, history, seenWhatsNew }) => ({ autoCheck, autoInstall, notifyOnUpdate, lastCheck, history, seenWhatsNew }),
+      partialize: ({ autoCheck, checkInterval, notifiedBuild, autoInstall, notifyOnUpdate, lastCheck, history, seenWhatsNew }) => ({ autoCheck, checkInterval, notifiedBuild, autoInstall, notifyOnUpdate, lastCheck, history, seenWhatsNew }),
     },
   ),
 );
@@ -85,7 +91,8 @@ export async function checkForUpdates(opts: { silent?: boolean } = {}) {
     if (!remote?.build) throw new Error('ungültige Antwort');
     const newer = remote.build !== BUILD_ID && new Date(remote.date).getTime() > new Date(BUILD_DATE).getTime();
     st.set({ status: newer ? 'available' : 'current', remote, lastCheck: Date.now() });
-    if (newer && !opts.silent && useUpdates.getState().notifyOnUpdate) {
+    if (newer && !opts.silent && useUpdates.getState().notifyOnUpdate && useUpdates.getState().notifiedBuild !== remote.build) {
+      st.set({ notifiedBuild: remote.build });
       notify({ title: `Aurora OS ${remote.version} ist verfügbar`, body: 'Einstellungen → Softwareupdate', appId: 'settings', priority: 'high' });
     }
     return newer ? 'available' : 'current';
@@ -123,14 +130,23 @@ export async function installUpdate() {
   }
 }
 
-/* Automatic: check shortly after start and every 30 minutes; optionally install when the iPad locks. */
+export const CHECK_INTERVALS = [5, 15, 30, 60] as const;
+
+/* Automatic: check shortly after start, then every `checkInterval` minutes (default 5) and whenever
+   the iPad comes back to Aurora after that long; optionally install when the iPad locks. */
 let started = false;
 export function startUpdateService() {
   if (started) return;
   started = true;
-  const tick = () => useUpdates.getState().autoCheck && void checkForUpdates();
-  setTimeout(tick, 6000);
-  setInterval(tick, 30 * 60_000);
+  const due = () => {
+    const u = useUpdates.getState();
+    if (!u.autoCheck || document.hidden) return;
+    const every = Math.max(1, u.checkInterval || 5) * 60_000;
+    if (!u.lastCheck || Date.now() - u.lastCheck >= every - 1000) void checkForUpdates();
+  };
+  setTimeout(() => useUpdates.getState().autoCheck && void checkForUpdates(), 6000);
+  setInterval(due, 30_000);
+  document.addEventListener('visibilitychange', due);
   useUI.subscribe((s, p) => {
     if (s.phase === 'locked' && p.phase !== 'locked') {
       const u = useUpdates.getState();

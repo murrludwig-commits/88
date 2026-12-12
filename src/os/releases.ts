@@ -12,6 +12,16 @@ export const BUILD_DATE = __BUILD_DATE__;
 
 export const RELEASES: Release[] = [
   {
+    version: '2.1',
+    title: 'Update-Suche alle 5 Minuten',
+    date: '2026-12-12',
+    highlights: [
+      { icon: '⏱️', text: 'Aurora OS sucht jetzt standardmäßig alle 5 Minuten nach einer neuen Version – auch sofort, wenn du nach längerer Pause zurückkommst.' },
+      { icon: '🎚️', text: 'Neue Einstellung „Suchen alle“: 5, 15, 30 Minuten oder 1 Stunde.' },
+      { icon: '🔕', text: 'Ein wartendes Update wird nur einmal gemeldet, nicht bei jeder Suche erneut.' },
+    ],
+  },
+  {
     version: '2.0',
     title: 'Softwareupdate & neue Einstellungen',
     date: '2026-12-11',
