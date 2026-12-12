@@ -1,7 +1,11 @@
-import { Users, UserPlus, ShieldCheck as ShieldIcon } from 'lucide-react';
-import { listAccounts, saveAccounts, upsertAccount, switchUser, deleteAccountData, activeUserId, isAdmin, GUEST_ID, type Account, type Role } from '../../os/accounts';
+import { Users, UserPlus, ShieldCheck as ShieldIcon, DownloadCloud, CheckCircle2, Loader2, Upload, FileDown, History, AlertTriangle } from 'lucide-react';
+import { currentAccount, listAccounts, saveAccounts, upsertAccount, switchUser, deleteAccountData, activeUserId, isAdmin, GUEST_ID, type Account, type Role } from '../../os/accounts';
 import { eraseDevice } from '../../os/actions';
-import { useEffect, useState } from 'react';
+import { useUpdates, checkForUpdates, installUpdate } from '../../stores/updates';
+import { APP_VERSION, BUILD_ID, BUILD_DATE, RELEASES } from '../../os/releases';
+import { downloadBackup, restoreBackup } from '../../os/backup';
+import { relativeTime } from '../../os/utils';
+import { useEffect, useRef, useState } from 'react';
 import { User, Palette, Image as ImageIcon, PanelBottom, Monitor, Sparkles, HardDrive, Info, RotateCcw, Lock, Check, ChevronLeft, Search } from 'lucide-react';
 import type { WindowProps, AppId } from '../../os/types';
 import { useSettings } from '../../stores/settings';
@@ -26,7 +30,7 @@ import { FOCUS_LABELS, notify } from '../../stores/notifications';
 import { DEFAULT_ISLAND } from '../../stores/settings';
 import type { FocusMode } from '../../os/events';
 import { ArrowUp, ArrowDown, Tablet } from 'lucide-react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { FaceEnroll } from '../../shell/FaceEnroll';
 import { deleteFace } from '../../os/faceid';
 import { toggleBrowserFullscreen, useBrowserFullscreen, isStandalone } from '../../os/fullscreen';
@@ -38,50 +42,85 @@ import { useAssistant, usePrefs } from '../../stores/assistant';
 import { saveApiKey, hasStoredApiKey, forgetApiKey, loadApiKey, maskKey } from '../../os/secret';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
-type Pane = 'profile' | 'users' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Pane = 'profile' | 'users' | 'updates' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
+type Section = 'Konto' | 'Allgemein' | 'Darstellung' | 'Funktionen';
 
-const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string }[] = [
-  { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93' },
-  { id: 'users', label: 'Benutzer & Konten', icon: Users, color: '#5e5ce6' },
-  { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff' },
-  { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000' },
-  { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff' },
-  { id: 'appearance', label: 'Erscheinungsbild', icon: Palette, color: '#1d1d1f' },
-  { id: 'wallpaper', label: 'Hintergrundbild', icon: ImageIcon, color: '#40c8e0' },
-  { id: 'dock', label: 'Dock', icon: PanelBottom, color: '#0a84ff' },
-  { id: 'desktop', label: 'Schreibtisch & Widgets', icon: Monitor, color: '#30d158' },
-  { id: 'animations', label: 'Animationen', icon: Sparkles, color: '#a259ff' },
-  { id: 'storage', label: 'Speicher', icon: HardDrive, color: '#8e8e93' },
-  { id: 'about', label: 'Info', icon: Info, color: '#5d636c' },
-  { id: 'reset', label: 'Zurücksetzen', icon: RotateCcw, color: '#ff3b30' },
+const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: number }>; color: string; section: Section; about: string }[] = [
+  { id: 'profile', label: 'Benutzerprofil', icon: User, color: '#8e8e93', section: 'Konto', about: 'Name, Profilbild, PIN, Face ID und geschützte Apps.' },
+  { id: 'users', label: 'Benutzer & Konten', icon: Users, color: '#5e5ce6', section: 'Konto', about: 'Weitere Personen auf diesem iPad, Administratoren und Gastzugang.' },
+  { id: 'updates', label: 'Softwareupdate', icon: DownloadCloud, color: '#0a84ff', section: 'Allgemein', about: 'Neue Versionen, automatische Updates, Datensicherung und alle Neuerungen.' },
+  { id: 'about', label: 'Info', icon: Info, color: '#5d636c', section: 'Allgemein', about: 'Version, Gerät und System.' },
+  { id: 'storage', label: 'Speicher', icon: HardDrive, color: '#8e8e93', section: 'Allgemein', about: 'Was wie viel Platz belegt.' },
+  { id: 'reset', label: 'Zurücksetzen', icon: RotateCcw, color: '#ff3b30', section: 'Allgemein', about: 'Einstellungen, Daten oder das ganze iPad zurücksetzen.' },
+  { id: 'appearance', label: 'Erscheinungsbild', icon: Palette, color: '#1d1d1f', section: 'Darstellung', about: 'Hell, dunkel, Akzentfarbe und Transparenz.' },
+  { id: 'wallpaper', label: 'Hintergrundbild', icon: ImageIcon, color: '#40c8e0', section: 'Darstellung', about: 'Hintergründe – auch freigespielte aus Desktop Quest.' },
+  { id: 'dock', label: 'Dock', icon: PanelBottom, color: '#0a84ff', section: 'Darstellung', about: 'Größe, Verhalten und Apps im Dock.' },
+  { id: 'desktop', label: 'Schreibtisch & Widgets', icon: Monitor, color: '#30d158', section: 'Darstellung', about: 'Symbole und Widgets auf dem Schreibtisch.' },
+  { id: 'animations', label: 'Animationen', icon: Sparkles, color: '#a259ff', section: 'Darstellung', about: 'Bewegungen im ganzen System.' },
+  { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000', section: 'Funktionen', about: 'Aktivitäten, Mitteilungen und Fokusmodi.' },
+  { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff', section: 'Funktionen', about: 'Zugang zu Claude, Stimme und Internetsuche.' },
+  { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff', section: 'Funktionen', about: 'Vollbild, Gesten, Fenstergruppen und Tastatur.' },
+];
+const SECTIONS: Section[] = ['Konto', 'Allgemein', 'Darstellung', 'Funktionen'];
+
+/** Individual settings for the search (label → pane). */
+const SEARCH_INDEX: [string, Pane][] = [
+  ['Name', 'profile'], ['Profilbild', 'profile'], ['Sperrbildschirm-PIN', 'profile'], ['Face ID', 'profile'], ['Face-ID-Demo ohne Kamera', 'profile'], ['Mit Face ID geschützte Apps', 'profile'],
+  ['Benutzer hinzufügen', 'users'], ['Gastzugang', 'users'], ['Administrator', 'users'],
+  ['Nach Updates suchen', 'updates'], ['Automatisch nach Updates suchen', 'updates'], ['Beim Sperren automatisch installieren', 'updates'], ['Datensicherung erstellen', 'updates'], ['Datensicherung wiederherstellen', 'updates'], ['Was ist neu', 'updates'], ['Update-Verlauf', 'updates'],
+  ['Darstellung hell dunkel automatisch', 'appearance'], ['Akzentfarbe', 'appearance'], ['Transparenz', 'appearance'],
+  ['Hintergrundbild', 'wallpaper'], ['Dock-Größe', 'dock'], ['Dock automatisch ausblenden', 'dock'], ['Dock-Design', 'dock'],
+  ['Schreibtischsymbole', 'desktop'], ['Widgets', 'desktop'], ['Animationen', 'animations'],
+  ['Fokus', 'island'], ['Nicht stören', 'island'], ['Island-Größe', 'island'], ['Animationstempo der Island', 'island'], ['Mitteilungen in der Island', 'island'],
+  ['API-Schlüssel', 'assistant'], ['Internetsuche', 'assistant'], ['Antworten vorlesen', 'assistant'], ['Sprechtempo', 'assistant'],
+  ['iPad-Vollbild', 'ipad'], ['Fenstergruppen', 'ipad'], ['Tastaturkürzel', 'ipad'], ['Gesten', 'ipad'],
+  ['Speicherbelegung', 'storage'], ['Einstellungen zurücksetzen', 'reset'], ['Alle Daten löschen', 'reset'], ['Version', 'about'],
 ];
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--border)] px-3 py-2.5 last:border-0">
+    <div className="flex min-h-[52px] items-center justify-between gap-4 border-b border-[var(--border)] px-4 py-2.5 transition-colors last:border-0" data-setting={label}>
       <div className="min-w-0">
-        <div className="text-[13px]">{label}</div>
-        {hint && <div className="muted text-[11px]">{hint}</div>}
+        <div className="text-[14px]">{label}</div>
+        {hint && <div className="muted mt-0.5 text-[12px] leading-snug">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
   );
 }
 const Group = ({ title, children }: { title?: string; children: React.ReactNode }) => (
-  <div className="mb-5">
-    {title && <div className="muted mb-1.5 px-1 text-[12px] font-semibold">{title}</div>}
-    <div className="card">{children}</div>
+  <div className="mb-6">
+    {title && <div className="muted mb-1.5 px-4 text-[11px] font-semibold uppercase tracking-[0.06em]">{title}</div>}
+    <div className="card overflow-hidden !rounded-2xl">{children}</div>
   </div>
 );
 const Switch = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) => (
   <button role="switch" aria-checked={on} aria-label={label} className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} />
 );
+const Tile = ({ color, Icon, size = 22 }: { color: string; Icon: React.ComponentType<{ size?: number }>; size?: number }) => (
+  <span className="flex shrink-0 items-center justify-center rounded-[28%] text-white shadow-sm" style={{ width: size, height: size, background: `linear-gradient(180deg, color-mix(in srgb, ${color} 80%, white), ${color})` }}>
+    <Icon size={Math.round(size * 0.6)} />
+  </span>
+);
+
+/** Things worth doing next – shown at the top of the sidebar. */
+function useSuggestions(): { id: string; text: string; pane: Pane; tone: string }[] {
+  const user = useSettings((s) => s.user);
+  const upd = useUpdates((u) => (u.status === 'available' ? u.remote?.version : null));
+  const out: { id: string; text: string; pane: Pane; tone: string }[] = [];
+  if (upd) out.push({ id: 'upd', text: `Update auf Aurora OS ${upd} verfügbar`, pane: 'updates', tone: '#0a84ff' });
+  if (!user.passwordHash) out.push({ id: 'pin', text: 'PIN festlegen, um dein iPad zu schützen', pane: 'profile', tone: '#ff9f0a' });
+  else if (!user.faceId) out.push({ id: 'face', text: 'Face ID einrichten', pane: 'profile', tone: '#30d158' });
+  return out;
+}
 
 export default function Settings({ params }: WindowProps) {
-  const [pane, setPane] = useState<Pane>((params?.pane as Pane) ?? 'appearance');
+  const [pane, setPane] = useState<Pane>((params?.pane as Pane) ?? 'updates');
   const [query, setQuery] = useState('');
   const [mobileList, setMobileList] = useState(!params?.pane);
   const mobile = useSplitView();
+  const updateReady = useUpdates((u) => u.status === 'available');
+  const suggestions = useSuggestions();
 
   useEffect(() => {
     if (params?.pane) {
@@ -90,52 +129,113 @@ export default function Settings({ params }: WindowProps) {
     }
   }, [params]);
 
-  const panes = PANES.filter((p) => p.label.toLowerCase().includes(query.toLowerCase()));
+  const go = (p: Pane, setting?: string) => {
+    setPane(p);
+    setMobileList(false);
+    setQuery('');
+    if (setting)
+      // scroll to the setting and let it light up briefly
+      setTimeout(() => {
+        const el = [...document.querySelectorAll<HTMLElement>('[data-setting]')].find((e) => e.dataset.setting?.toLowerCase().includes(setting.toLowerCase().split(' ')[0]));
+        el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el?.classList.add('setting-flash');
+        setTimeout(() => el?.classList.remove('setting-flash'), 1600);
+      }, 350);
+  };
+
+  const q = query.trim().toLowerCase();
+  const hits = q
+    ? [
+        ...PANES.filter((p) => p.label.toLowerCase().includes(q)).map((p) => ({ label: p.label, pane: p.id, setting: undefined as string | undefined })),
+        ...SEARCH_INDEX.filter(([l]) => l.toLowerCase().includes(q)).map(([l, p]) => ({ label: l, pane: p, setting: l })),
+      ].slice(0, 30)
+    : [];
   const showList = !mobile || mobileList;
   const showPane = !mobile || !mobileList;
+  const meta = PANES.find((p) => p.id === pane)!;
 
   return (
     <div className="flex h-full">
       {showList && (
-        <div className={`sidebar flex shrink-0 flex-col gap-0.5 p-2 ${mobile ? 'w-full' : 'w-[210px]'}`}>
+        <div className={`sidebar scroll flex shrink-0 flex-col gap-0.5 p-2.5 ${mobile ? 'w-full' : 'w-[260px]'}`} data-testid="settings-sidebar">
           <div className="relative mb-2">
-            <Search size={13} className="muted absolute left-2 top-1/2 -translate-y-1/2" />
-            <input className="input !h-9 pl-7" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Search size={14} className="muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input className="input !h-10 !rounded-xl pl-8" placeholder="Einstellungen durchsuchen" aria-label="Einstellungen durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <ProfileCard onClick={() => (setPane('profile'), setMobileList(false))} />
-          {panes.map((p) => (
-            <button key={p.id} className={`sidebar-item ${pane === p.id && !mobile ? 'selected-accent' : ''}`} onClick={() => (setPane(p.id), setMobileList(false))}>
-              <span className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-white" style={{ background: p.color }}>
-                <p.icon size={13} />
-              </span>
-              {p.label}
-            </button>
-          ))}
+          {q ? (
+            <div className="flex flex-col gap-0.5" data-testid="settings-search-results">
+              {hits.map((h, i) => {
+                const m = PANES.find((p) => p.id === h.pane)!;
+                return (
+                  <button key={i} className="sidebar-item !h-auto !py-2" onClick={() => go(h.pane, h.setting)}>
+                    <Tile color={m.color} Icon={m.icon} />
+                    <span className="min-w-0 text-left">
+                      <span className="block truncate text-[13px] font-medium">{h.label}</span>
+                      {h.setting && <span className="muted block truncate text-[11px]">in {m.label}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+              {!hits.length && <div className="muted px-2 py-4 text-center text-[13px]">Keine Treffer</div>}
+            </div>
+          ) : (
+            <>
+              <ProfileCard onClick={() => go('profile')} />
+              {suggestions.map((s) => (
+                <button key={s.id} className="mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-left text-[12px] font-medium" style={{ background: `color-mix(in srgb, ${s.tone} 14%, transparent)` }} onClick={() => go(s.pane)}>
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: s.tone }} />
+                  <span className="flex-1">{s.text}</span>
+                  <ChevronLeft size={14} className="rotate-180 opacity-50" />
+                </button>
+              ))}
+              {SECTIONS.map((sec) => (
+                <div key={sec} className="mt-2">
+                  <div className="sidebar-title !mt-1">{sec}</div>
+                  {PANES.filter((p) => p.section === sec && p.id !== 'profile').map((p) => (
+                    <button key={p.id} className={`sidebar-item !h-10 ${pane === p.id && !mobile ? 'selected-accent' : ''}`} onClick={() => go(p.id)}>
+                      <Tile color={p.color} Icon={p.icon} size={26} />
+                      <span className="flex-1 truncate text-left">{p.label}</span>
+                      {p.id === 'updates' && updateReady && <span className="flex size-5 items-center justify-center rounded-full bg-[#ff3b30] text-[11px] font-bold text-white" aria-label="Update verfügbar">1</span>}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
         </div>
       )}
       {showPane && (
-        <div className="scroll min-w-0 flex-1 px-6 py-4 max-sm:px-3">
-          <div className="mb-4 flex items-center gap-2">
-            {mobile && (
-              <button className="icon-btn" aria-label="Zurück" onClick={() => setMobileList(true)}>
-                <ChevronLeft size={18} />
-              </button>
-            )}
-            <h1 className="text-[20px] font-bold">{PANES.find((p) => p.id === pane)?.label}</h1>
-          </div>
-          {pane === 'profile' && <ProfilePane />}
-          {pane === 'users' && <UsersPane />}
-          {pane === 'ipad' && <IPadPane />}
-          {pane === 'island' && <IslandPane />}
-          {pane === 'assistant' && <AssistantPane />}
-          {pane === 'appearance' && <AppearancePane />}
-          {pane === 'wallpaper' && <WallpaperPane />}
-          {pane === 'dock' && <DockPane />}
-          {pane === 'desktop' && <DesktopPane />}
-          {pane === 'animations' && <AnimationsPane />}
-          {pane === 'storage' && <StoragePane />}
-          {pane === 'about' && <AboutPane />}
-          {pane === 'reset' && <ResetPane />}
+        <div className="scroll min-w-0 flex-1">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={pane} className="mx-auto max-w-[720px] px-6 pb-10 pt-5 max-sm:px-3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
+              <div className="mb-6 flex items-center gap-3">
+                {mobile && (
+                  <button className="icon-btn" aria-label="Zurück" onClick={() => setMobileList(true)}>
+                    <ChevronLeft size={18} />
+                  </button>
+                )}
+                <Tile color={meta.color} Icon={meta.icon} size={48} />
+                <div className="min-w-0">
+                  <h1 className="text-[26px] font-bold leading-tight tracking-[-0.01em]">{meta.label}</h1>
+                  <div className="muted text-[13px]">{meta.about}</div>
+                </div>
+              </div>
+              {pane === 'profile' && <ProfilePane />}
+              {pane === 'users' && <UsersPane />}
+              {pane === 'updates' && <UpdatesPane />}
+              {pane === 'ipad' && <IPadPane />}
+              {pane === 'island' && <IslandPane />}
+              {pane === 'assistant' && <AssistantPane />}
+              {pane === 'appearance' && <AppearancePane />}
+              {pane === 'wallpaper' && <WallpaperPane />}
+              {pane === 'dock' && <DockPane />}
+              {pane === 'desktop' && <DesktopPane />}
+              {pane === 'animations' && <AnimationsPane />}
+              {pane === 'storage' && <StoragePane />}
+              {pane === 'about' && <AboutPane />}
+              {pane === 'reset' && <ResetPane />}
+            </motion.div>
+          </AnimatePresence>
         </div>
       )}
     </div>
@@ -144,15 +244,17 @@ export default function Settings({ params }: WindowProps) {
 
 function ProfileCard({ onClick }: { onClick: () => void }) {
   const user = useSettings((s) => s.user);
+  const role = currentAccount()?.role;
   return (
-    <button className="mb-2 flex items-center gap-2.5 rounded-lg p-2 text-left hover:bg-[var(--hover)]" onClick={onClick}>
-      <span className="flex h-10 w-10 items-center justify-center rounded-full text-[20px]" style={{ background: user.avatarColor }}>
+    <button className="card mb-2 flex items-center gap-3 !rounded-2xl p-3 text-left transition hover:brightness-[1.03]" onClick={onClick} data-testid="settings-profile-card">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full text-[24px] shadow-sm" style={{ background: user.avatarColor }}>
         {user.avatar}
       </span>
-      <span className="min-w-0">
-        <span className="block truncate text-[13px] font-semibold">{user.name}</span>
-        <span className="muted block text-[11px]">Lokales Konto</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold">{user.name}</span>
+        <span className="muted block text-[12px]">{role === 'admin' ? 'Administrator' : role === 'guest' ? 'Gast' : 'Standardkonto'} · Profil, PIN & Face ID</span>
       </span>
+      <ChevronLeft size={16} className="rotate-180 opacity-40" />
     </button>
   );
 }
@@ -735,7 +837,7 @@ function AboutPane() {
     <div className="flex flex-col items-center">
       <AuroraLogo size={84} glow />
       <div className="mt-3 text-[24px] font-semibold">Aurora OS</div>
-      <div className="muted text-[13px]">Version 1.0 „Polarlicht“</div>
+      <div className="muted text-[13px]">Version {APP_VERSION} „Polarlicht“ · Build {BUILD_ID.split('-')[0]}</div>
       <div className="card mt-5 w-full max-w-[420px]">
         <Row label="Plattform"><span className="muted text-[12px]">Web-App (React, TypeScript)</span></Row>
         <Row label="Browser-Kerne"><span className="muted text-[12px]">{navigator.hardwareConcurrency ?? '–'}</span></Row>
@@ -1107,6 +1209,193 @@ function UsersPane() {
           ? 'Jedes Konto hat getrennte Daten: Dateien, Notizen, Kalender, Passwörter, Tagebuch, Spielstände und Einstellungen. Neue Benutzer legen ihren PIN und Face ID beim ersten Anmelden selbst fest (Einstellungen → Benutzerprofil). Benutzer wechselst du am Sperrbildschirm.'
           : 'Nur Administratoren können Benutzer anlegen oder löschen. Benutzer wechselst du am Sperrbildschirm.'}
       </div>
+    </>
+  );
+}
+
+function UpdatesPane() {
+  const u = useUpdates();
+  const [releaseQuery, setReleaseQuery] = useState('');
+  const [openRelease, setOpenRelease] = useState<string | null>(RELEASES[0].version);
+  const [backupInfo, setBackupInfo] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const built = new Date(BUILD_DATE);
+
+  const status = (() => {
+    switch (u.status) {
+      case 'checking':
+        return { icon: <Loader2 size={18} className="animate-spin" />, title: 'Suche nach Updates …', tone: 'var(--accent)' };
+      case 'current':
+        return { icon: <CheckCircle2 size={18} />, title: 'Aurora OS ist auf dem neuesten Stand', tone: '#30d158' };
+      case 'available':
+        return { icon: <DownloadCloud size={18} />, title: `Aurora OS ${u.remote?.version} ist verfügbar`, tone: '#0a84ff' };
+      case 'downloading':
+        return { icon: <Loader2 size={18} className="animate-spin" />, title: `Update wird geladen … ${Math.round(u.progress * 100)} %`, tone: '#0a84ff' };
+      case 'installing':
+        return { icon: <Loader2 size={18} className="animate-spin" />, title: 'Wird installiert …', tone: '#0a84ff' };
+      case 'unreachable':
+        return { icon: <AlertTriangle size={18} />, title: 'Update-Prüfung hier nicht möglich', tone: '#ff9f0a' };
+      default:
+        return { icon: <DownloadCloud size={18} />, title: 'Noch nicht nach Updates gesucht', tone: 'var(--text)' };
+    }
+  })();
+
+  const releases = RELEASES.filter((r) => !releaseQuery || `${r.version} ${r.title} ${r.highlights.map((h) => h.text).join(' ')}`.toLowerCase().includes(releaseQuery.toLowerCase()));
+
+  return (
+    <>
+      {/* hero */}
+      <div className="mb-6 overflow-hidden rounded-[22px] text-white shadow-[0_12px_40px_rgba(10,132,255,.25)]" style={{ background: 'linear-gradient(135deg, #3a2fd6 0%, #0a84ff 55%, #40c8e0 100%)' }} data-testid="update-hero">
+        <div className="flex items-center gap-4 p-5">
+          <AuroraLogo size={64} />
+          <div className="min-w-0 flex-1">
+            <div className="text-[22px] font-bold leading-tight">Aurora OS {APP_VERSION}</div>
+            <div className="text-[12px] opacity-80">
+              Build {BUILD_ID.split('-')[0]} · {built.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 bg-black/15 px-5 py-3.5 backdrop-blur">
+          <span className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: u.status === 'unreachable' ? '#ffd68a' : '#fff' }} data-testid="update-status">
+            {status.icon} {status.title}
+          </span>
+          <span className="ml-auto flex gap-2">
+            {u.status === 'available' ? (
+              <button className="rounded-full bg-white px-4 py-2 text-[14px] font-semibold text-[#0a84ff] shadow active:scale-95" onClick={() => void installUpdate()}>
+                Jetzt installieren
+              </button>
+            ) : (
+              <button
+                className="rounded-full bg-white/20 px-4 py-2 text-[14px] font-semibold backdrop-blur active:scale-95 disabled:opacity-50"
+                disabled={u.status === 'checking' || u.status === 'downloading' || u.status === 'installing'}
+                onClick={() => void checkForUpdates()}
+              >
+                Nach Updates suchen
+              </button>
+            )}
+          </span>
+        </div>
+        {u.status === 'downloading' && (
+          <div className="h-1.5 bg-black/20">
+            <motion.div className="h-full bg-white" animate={{ width: `${Math.round(u.progress * 100)}%` }} />
+          </div>
+        )}
+      </div>
+
+      {u.status === 'available' && u.remote && (
+        <Group title="Verfügbares Update">
+          <Row label={`Aurora OS ${u.remote.version}`} hint={`Build ${u.remote.build.split('-')[0]} · veröffentlicht ${new Date(u.remote.date).toLocaleString('de-DE')}`}>
+            <button className="btn btn-primary" onClick={() => void installUpdate()}>
+              Installieren
+            </button>
+          </Row>
+          <Row label="Vorher sichern?" hint="Updates behalten deine Daten. Wer ganz sicher gehen will, erstellt vorher eine Datensicherung.">
+            <button className="btn" onClick={async () => setBackupInfo(`Gesichert: ${(await downloadBackup()).items} Einträge`)}>
+              Sichern
+            </button>
+          </Row>
+          {u.error && <div className="px-4 pb-3 text-[12px] text-[#ff453a]">{u.error}</div>}
+        </Group>
+      )}
+
+      {u.status === 'unreachable' && (
+        <div className="mb-6 rounded-2xl bg-[#ff9f0a]/12 p-4 text-[13px] leading-snug">
+          Aurora OS konnte die Versionsdatei nicht abrufen{u.error ? ` (${u.error})` : ''}. In der Claude-Ansicht ist das normal: Dort kommt jede neue Version automatisch, sobald sie veröffentlicht wird. Auf deiner eigenen Adresse (z. B. github.io) funktioniert die Prüfung.
+        </div>
+      )}
+
+      <Group title="Automatische Updates">
+        <Row label="Automatisch nach Updates suchen" hint={u.lastCheck ? `Zuletzt geprüft ${relativeTime(u.lastCheck)}` : 'Beim Start und alle 30 Minuten'}>
+          <Switch label="Automatisch nach Updates suchen" on={u.autoCheck} onChange={(v) => u.set({ autoCheck: v })} />
+        </Row>
+        <Row label="Beim Sperren automatisch installieren" hint="Ein verfügbares Update wird installiert, wenn du das iPad sperrst – so stört es nie.">
+          <Switch label="Beim Sperren automatisch installieren" on={u.autoInstall} onChange={(v) => u.set({ autoInstall: v })} />
+        </Row>
+        <Row label="Mitteilung bei neuen Updates">
+          <Switch label="Mitteilung bei neuen Updates" on={u.notifyOnUpdate} onChange={(v) => u.set({ notifyOnUpdate: v })} />
+        </Row>
+      </Group>
+
+      <Group title="Datensicherung">
+        <Row label="Datensicherung erstellen" hint={backupInfo || 'Alle Daten dieses Kontos als Datei (Dateien, Notizen, Termine, Kontakte, Spielstände, Einstellungen). Passwörter, Tagebuch, API-Schlüssel und Face ID bleiben aus Sicherheitsgründen draußen.'}>
+          <button className="btn" onClick={async () => setBackupInfo(`Gesichert: ${(await downloadBackup()).items} Einträge`)}>
+            <FileDown size={14} /> Sichern
+          </button>
+        </Row>
+        <Row label="Datensicherung wiederherstellen" hint="Ersetzt die Daten dieses Kontos durch die Sicherung und startet neu.">
+          <button className="btn" onClick={() => fileRef.current?.click()}>
+            <Upload size={14} /> Datei wählen
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            aria-label="Datensicherung wählen"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              if (!(await dialogs.confirm('Datensicherung wiederherstellen?', { message: `„${f.name}“ ersetzt alle Daten dieses Kontos. Aurora OS startet danach neu.`, confirmLabel: 'Wiederherstellen', danger: true }))) return;
+              try {
+                await restoreBackup(await f.text());
+              } catch (err) {
+                await dialogs.alert('Wiederherstellen nicht möglich', (err as Error).message);
+              }
+            }}
+          />
+        </Row>
+      </Group>
+
+      <Group title="Was ist neu">
+        <div className="border-b border-[var(--border)] p-3">
+          <input className="input !h-9" placeholder="Neuerungen durchsuchen" aria-label="Neuerungen durchsuchen" value={releaseQuery} onChange={(e) => setReleaseQuery(e.target.value)} />
+        </div>
+        {releases.map((r) => {
+          const installed = APP_VERSION.startsWith(r.version);
+          const open = openRelease === r.version || !!releaseQuery;
+          return (
+            <div key={r.version} className="border-b border-[var(--border)] last:border-0" data-testid="release">
+              <button className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setOpenRelease(open && !releaseQuery ? null : r.version)} aria-expanded={open}>
+                <span className="flex h-9 min-w-[52px] items-center justify-center rounded-xl bg-[var(--accent)]/12 px-2 text-[13px] font-bold text-[var(--accent)]">{r.version}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{r.title}</span>
+                  <span className="muted block text-[12px]">{r.highlights.length} Neuerungen</span>
+                </span>
+                {installed && <span className="rounded-full bg-[#30d158]/15 px-2 py-0.5 text-[11px] font-semibold text-[#248a3d]">Installiert</span>}
+                <ChevronLeft size={16} className={`opacity-40 transition-transform ${open ? '-rotate-90' : 'rotate-180'}`} />
+              </button>
+              <AnimatePresence initial={false}>
+                {open && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                    <div className="flex flex-col gap-2 px-4 pb-4">
+                      {r.highlights.map((h, i) => (
+                        <div key={i} className="flex items-start gap-2.5 text-[13px] leading-snug">
+                          <span className="text-[16px]">{h.icon}</span>
+                          <span>{h.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+        {!releases.length && <div className="muted p-4 text-center text-[13px]">Nichts gefunden</div>}
+      </Group>
+
+      <Group title="Update-Verlauf auf diesem Gerät">
+        {u.history.map((h, i) => (
+          <Row key={h.build} label={`Aurora OS ${h.version}`} hint={`Build ${h.build.split('-')[0]} · zuerst gestartet ${new Date(h.firstSeen).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}>
+            {i === 0 ? (
+              <span className="rounded-full bg-[#30d158]/15 px-2 py-0.5 text-[11px] font-semibold text-[#248a3d]">Aktuell</span>
+            ) : (
+              <History size={15} className="muted" />
+            )}
+          </Row>
+        ))}
+      </Group>
     </>
   );
 }

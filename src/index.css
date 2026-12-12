@@ -409,3 +409,12 @@ button {
   outline-offset: -3px;
   border-radius: 12px;
 }
+
+/* Settings search: the found setting lights up briefly */
+.setting-flash {
+  animation: setting-flash 1.6s ease;
+}
+@keyframes setting-flash {
+  0%, 60% { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  100% { background: transparent; }
+}
