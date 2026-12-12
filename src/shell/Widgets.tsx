@@ -9,7 +9,8 @@ import { useNotes, noteTitle, notePreview } from '../stores/notes';
 import { useMusic, TRACKS } from '../stores/music';
 import { useSettings } from '../stores/settings';
 import { useWindows, openApp, MENUBAR_H } from '../stores/windows';
-import { useFs, nodeSize, ROOT, DISK_CAPACITY, SYSTEM_USAGE } from '../stores/fs';
+import { useFs, nodeSize, ROOT } from '../stores/fs';
+import { useDisk } from '../stores/device';
 import { BatteryGlyph, useBattery } from '../os/system';
 import { MONTHS, WEEKDAYS_SHORT, toDateKey, formatBytes } from '../os/utils';
 import { LEVEL_COUNT, ACHIEVEMENTS } from '../apps/quest/data';
@@ -226,7 +227,9 @@ function SystemWidget({ w }: { w: WidgetInstance }) {
   const wifi = useSettings((s) => s.wifiOn);
   const windows = useWindows((s) => s.windows.length);
   const nodes = useFs((f) => f.nodes);
-  const used = SYSTEM_USAGE + nodeSize(nodes, ROOT);
+  const disk = useDisk();
+  const DISK_CAPACITY = disk.capacity;
+  const used = disk.systemTotal + nodeSize(nodes, ROOT);
   const now = useNow(10_000);
   const uptime = Math.floor((now.getTime() - bootTime) / 60000);
   return (

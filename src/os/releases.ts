@@ -12,6 +12,19 @@ export const BUILD_DATE = __BUILD_DATE__;
 
 export const RELEASES: Release[] = [
   {
+    version: '2.1',
+    title: 'Update-Fahrplan bis 20.1.1',
+    date: '2026-12-12',
+    highlights: [
+      { icon: '⏱️', text: 'Aurora OS sucht jetzt standardmäßig alle 5 Minuten nach einer neuen Version – auch sofort, wenn du nach längerer Pause zurückkommst.' },
+      { icon: '🎚️', text: 'Neue Einstellung „Suchen alle“: 5, 15, 30 Minuten oder 1 Stunde.' },
+      { icon: '🔕', text: 'Ein wartendes Update wird nur einmal gemeldet, nicht bei jeder Suche erneut.' },
+      { icon: '🗺️', text: 'Simulierte Systemupdates von 2.2.0 bis 20.1.1 – große Updates, Funktionsupdates und Fehlerbehebungen, eines nach dem anderen.' },
+      { icon: '💾', text: 'Jedes Update braucht Speicher: Update-Reste aufräumen oder auf ein größeres Gerät umziehen (Aurora Pad bis Aurora Studio).' },
+      { icon: '💻', text: 'Manche großen Versionen brauchen einen neueren Chip.' },
+    ],
+  },
+  {
     version: '2.0',
     title: 'Softwareupdate & neue Einstellungen',
     date: '2026-12-11',

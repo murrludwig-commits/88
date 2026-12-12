@@ -1,7 +1,9 @@
 import { Users, UserPlus, ShieldCheck as ShieldIcon, DownloadCloud, CheckCircle2, Loader2, Upload, FileDown, History, AlertTriangle } from 'lucide-react';
 import { currentAccount, listAccounts, saveAccounts, upsertAccount, switchUser, deleteAccountData, activeUserId, isAdmin, GUEST_ID, type Account, type Role } from '../../os/accounts';
 import { eraseDevice } from '../../os/actions';
-import { useUpdates, checkForUpdates, installUpdate } from '../../stores/updates';
+import { useUpdates, checkForUpdates, installUpdate, CHECK_INTERVALS, useDisplayVersion, refreshBlocker, migrateTo, formatGB } from '../../stores/updates';
+import { useDevice, DEVICES, deviceById, diskFigures, freeUpSpace, resetSimulation, SIM_RELEASES, LAST_SIM_VERSION, type SimRelease } from '../../stores/device';
+import { DeviceGlyph } from '../../shell/UpdateScreens';
 import { APP_VERSION, BUILD_ID, BUILD_DATE, RELEASES } from '../../os/releases';
 import { downloadBackup, restoreBackup } from '../../os/backup';
 import { relativeTime } from '../../os/utils';
@@ -10,7 +12,7 @@ import { User, Palette, Image as ImageIcon, PanelBottom, Monitor, Sparkles, Hard
 import type { WindowProps, AppId } from '../../os/types';
 import { useSettings } from '../../stores/settings';
 import { useGame, isUnlocked, describeUnlock } from '../../stores/game';
-import { useFs, nodeSize, ROOT, TRASH, DISK_CAPACITY, SYSTEM_USAGE } from '../../stores/fs';
+import { useFs, nodeSize, ROOT, TRASH } from '../../stores/fs';
 import { useNotes } from '../../stores/notes';
 import { useCalendar } from '../../stores/calendar';
 import { useWidgets } from '../../stores/widgets';
@@ -67,14 +69,14 @@ const SECTIONS: Section[] = ['Konto', 'Allgemein', 'Darstellung', 'Funktionen'];
 const SEARCH_INDEX: [string, Pane][] = [
   ['Name', 'profile'], ['Profilbild', 'profile'], ['Sperrbildschirm-PIN', 'profile'], ['Face ID', 'profile'], ['Face-ID-Demo ohne Kamera', 'profile'], ['Mit Face ID geschützte Apps', 'profile'],
   ['Benutzer hinzufügen', 'users'], ['Gastzugang', 'users'], ['Administrator', 'users'],
-  ['Nach Updates suchen', 'updates'], ['Automatisch nach Updates suchen', 'updates'], ['Beim Sperren automatisch installieren', 'updates'], ['Datensicherung erstellen', 'updates'], ['Datensicherung wiederherstellen', 'updates'], ['Was ist neu', 'updates'], ['Update-Verlauf', 'updates'],
+  ['Nach Updates suchen', 'updates'], ['Automatisch nach Updates suchen', 'updates'], ['Suchen alle', 'updates'], ['Beim Sperren automatisch installieren', 'updates'], ['Datensicherung erstellen', 'updates'], ['Datensicherung wiederherstellen', 'updates'], ['Was ist neu', 'updates'], ['Update-Verlauf', 'updates'],
   ['Darstellung hell dunkel automatisch', 'appearance'], ['Akzentfarbe', 'appearance'], ['Transparenz', 'appearance'],
   ['Hintergrundbild', 'wallpaper'], ['Dock-Größe', 'dock'], ['Dock automatisch ausblenden', 'dock'], ['Dock-Design', 'dock'],
   ['Schreibtischsymbole', 'desktop'], ['Widgets', 'desktop'], ['Animationen', 'animations'],
   ['Fokus', 'island'], ['Nicht stören', 'island'], ['Island-Größe', 'island'], ['Animationstempo der Island', 'island'], ['Mitteilungen in der Island', 'island'],
   ['API-Schlüssel', 'assistant'], ['Internetsuche', 'assistant'], ['Antworten vorlesen', 'assistant'], ['Sprechtempo', 'assistant'],
   ['iPad-Vollbild', 'ipad'], ['Fenstergruppen', 'ipad'], ['Tastaturkürzel', 'ipad'], ['Gesten', 'ipad'],
-  ['Speicherbelegung', 'storage'], ['Einstellungen zurücksetzen', 'reset'], ['Alle Daten löschen', 'reset'], ['Version', 'about'],
+  ['Speicherbelegung', 'storage'], ['Speicher freigeben', 'storage'], ['Gerät upgraden', 'storage'], ['Simulierte Systemupdates', 'updates'], ['Einstellungen zurücksetzen', 'reset'], ['Alle Daten löschen', 'reset'], ['Version', 'about'],
 ];
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -770,9 +772,15 @@ function StoragePane() {
 
   const files = nodeSize(nodes, ROOT);
   const trash = nodeSize(nodes, TRASH);
-  const used = SYSTEM_USAGE + files + trash;
+  const dev = useDevice();
+  const device = deviceById(dev.deviceId);
+  const disk = diskFigures(dev, files + trash);
+  const DISK_CAPACITY = disk.capacity;
+  const used = disk.used;
   const segments = [
-    { label: 'System', value: SYSTEM_USAGE, color: '#8e8e93' },
+    { label: 'System', value: disk.system, color: '#8e8e93' },
+    { label: 'Apps', value: disk.apps, color: '#5e5ce6' },
+    { label: 'Update-Reste', value: disk.leftovers, color: '#bf5af2' },
     { label: 'Dokumente', value: files, color: '#0a84ff' },
     { label: 'Papierkorb', value: trash, color: '#ff9f0a' },
   ];
@@ -787,7 +795,7 @@ function StoragePane() {
   };
   return (
     <>
-      <Group title="Aurora HD (virtuell)">
+      <Group title={`${device.name} · ${device.storageGB >= 1024 ? device.storageGB / 1024 + ' TB' : device.storageGB + ' GB'} (virtuell)`}>
         <div className="p-3">
           <div className="mb-2 flex justify-between text-[13px]">
             <span className="font-semibold">{formatBytes(used)} belegt</span>
@@ -798,7 +806,7 @@ function StoragePane() {
               <div key={sg.label} style={{ width: `${Math.max(sg.value > 0 ? 0.6 : 0, (sg.value / DISK_CAPACITY) * 100)}%`, background: sg.color }} />
             ))}
           </div>
-          <div className="mt-2 flex gap-4 text-[11px]">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
             {segments.map((sg) => (
               <span key={sg.label} className="flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full" style={{ background: sg.color }} /> {sg.label} ({formatBytes(sg.value)})
@@ -806,6 +814,24 @@ function StoragePane() {
             ))}
           </div>
         </div>
+      </Group>
+      <Group title="Speicher freigeben">
+        <Row label="Speicher freigeben" hint={dev.leftoversGB > 0 ? `Entfernt Reste früherer Updates (${formatGB(dev.leftoversGB)}). Deine Dateien bleiben.` : 'Keine Update-Reste vorhanden.'}>
+          <button
+            className="btn"
+            disabled={dev.leftoversGB <= 0}
+            onClick={() => {
+              const gb = freeUpSpace();
+              refreshBlocker();
+              islandPush({ kind: 'system', icon: '🧹', title: `${formatGB(gb)} freigegeben`, body: 'Update-Reste entfernt' });
+            }}
+          >
+            Aufräumen
+          </button>
+        </Row>
+      </Group>
+      <Group title="Gerät">
+        <DeviceUpgradeList />
       </Group>
       <Group title="Tatsächlich im Browser gespeichert">
         {Object.entries(breakdown).map(([k, v]) => (
@@ -832,13 +858,19 @@ function StoragePane() {
 
 function AboutPane() {
   const battery = useBattery();
+  const version = useDisplayVersion();
+  const dev = deviceById(useDevice((d) => d.deviceId));
+  const sim = SIM_RELEASES.find((r) => r.version === version);
   const windowsCount = APP_LIST.length;
   return (
     <div className="flex flex-col items-center">
       <AuroraLogo size={84} glow />
       <div className="mt-3 text-[24px] font-semibold">Aurora OS</div>
-      <div className="muted text-[13px]">Version {APP_VERSION} „Polarlicht“ · Build {BUILD_ID.split('-')[0]}</div>
+      <div className="muted text-[13px]">Version {version} „{sim?.codename ?? 'Polarlicht'}“ · Build {BUILD_ID.split('-')[0]}</div>
       <div className="card mt-5 w-full max-w-[420px]">
+        <Row label="Gerät"><span className="muted text-[12px]">{dev.name} ({dev.year})</span></Row>
+        <Row label="Chip"><span className="muted text-[12px]">{dev.chip}</span></Row>
+        <Row label="Speicher"><span className="muted text-[12px]">{dev.storageGB >= 1024 ? `${dev.storageGB / 1024} TB` : `${dev.storageGB} GB`}</span></Row>
         <Row label="Plattform"><span className="muted text-[12px]">Web-App (React, TypeScript)</span></Row>
         <Row label="Browser-Kerne"><span className="muted text-[12px]">{navigator.hardwareConcurrency ?? '–'}</span></Row>
         <Row label="Bildschirm"><span className="muted text-[12px]">{screen.width}×{screen.height} @{window.devicePixelRatio}x</span></Row>
@@ -1213,8 +1245,105 @@ function UsersPane() {
   );
 }
 
+const KIND_LABEL: Record<SimRelease['kind'], { label: string; color: string }> = {
+  major: { label: 'Großes Update', color: '#bf5af2' },
+  minor: { label: 'Funktionsupdate', color: '#0a84ff' },
+  patch: { label: 'Fehlerbehebung', color: '#30d158' },
+};
+const gbLabel = (gb: number) => (gb >= 1024 ? `${gb / 1024} TB` : `${gb} GB`);
+
+/** Newer virtual devices; `minGen` / `needGB` mark which ones solve a blocked update. */
+function DeviceUpgradeList({ minGen = 0, needGB = 0 }: { minGen?: number; needGB?: number }) {
+  const dev = useDevice();
+  const cur = deviceById(dev.deviceId);
+  const nodes = useFs((f) => f.nodes);
+  const used = diskFigures(dev, nodeSize(nodes, ROOT) + nodeSize(nodes, TRASH)).used / 1024 ** 3 - dev.leftoversGB;
+  const options = DEVICES.filter((d) => d.gen > cur.gen);
+  const fits = (d: (typeof DEVICES)[number]) => d.gen >= minGen && d.storageGB - used >= needGB;
+  const recommended = minGen || needGB ? options.find(fits)?.id : undefined;
+  return (
+    <>
+      <Row label="Dein Gerät" hint={`${cur.chip} · ${gbLabel(cur.storageGB)} · ${cur.year}`}>
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          <DeviceGlyph kind={cur.kind} size={28} /> {cur.name}
+        </span>
+      </Row>
+      {options.map((d) => (
+        <Row key={d.id} label={`${d.name} (${d.year})`} hint={`${d.chip} · ${gbLabel(d.storageGB)}${d.id === recommended ? ' · reicht für das nächste Update' : ''}`}>
+          <span className="flex items-center gap-2">
+            {d.id === recommended && <span className="rounded-full bg-[#30d158]/15 px-2 py-0.5 text-[11px] font-semibold text-[#248a3d]">Empfohlen</span>}
+            <button
+              className={d.id === recommended ? 'btn btn-primary' : 'btn'}
+              aria-label={`Auf ${d.name} upgraden`}
+              onClick={async () => {
+                if (!(await dialogs.confirm(`Auf ${d.name} upgraden?`, { message: `Alle Apps, Daten und Einstellungen ziehen auf das neue Gerät um (${d.chip}, ${gbLabel(d.storageGB)}). Das ist eine Simulation – dein echtes iPad bleibt unverändert.`, confirmLabel: 'Upgraden' }))) return;
+                void migrateTo(d.id);
+              }}
+            >
+              Upgraden
+            </button>
+          </span>
+        </Row>
+      ))}
+      {!options.length && <div className="muted p-4 text-center text-[13px]">Du hast schon das stärkste Gerät.</div>}
+    </>
+  );
+}
+
+function SimRoadmap() {
+  const dev = useDevice();
+  const u = useUpdates();
+  const now = Date.now();
+  const total = SIM_RELEASES.length;
+  const done = dev.installed + 1;
+  const next = SIM_RELEASES[done];
+  const wait = Math.max(0, dev.nextAt - now);
+  return (
+    <Group title="Systemupdates bis 20.1.1">
+      <Row label="Simulierte Systemupdates" hint="Große und kleine Updates bis Aurora OS 20.1.1. Jedes braucht Speicher – irgendwann musst du aufräumen oder auf ein neues Gerät umziehen. Alles nur simuliert, dein iPad bleibt unverändert.">
+        <Switch label="Simulierte Systemupdates" on={dev.enabled} onChange={(v) => (dev.set({ enabled: v }), v ? void checkForUpdates({ silent: true }) : u.set({ sim: null, blocked: null, status: 'idle' }))} />
+      </Row>
+      <div className="px-4 py-3" data-testid="sim-roadmap">
+        <div className="mb-1.5 flex justify-between text-[12px]">
+          <span className="font-semibold">{done} von {total} Updates installiert</span>
+          <span className="muted">Ziel: {LAST_SIM_VERSION}</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-[var(--border)]">
+          <div className="h-full rounded-full" style={{ width: `${(done / total) * 100}%`, background: 'linear-gradient(90deg,#5e5ce6,#0a84ff,#40c8e0)' }} />
+        </div>
+        <div className="muted mt-2 text-[12px]">
+          {!next
+            ? 'Geschafft – Aurora OS 20.1.1 ist installiert.'
+            : u.sim
+              ? `Bereit: Aurora OS ${next.version}`
+              : wait > 0
+                ? `Nächstes Update (${next.version}) in etwa ${Math.ceil(wait / 60000)} Min.`
+                : `Nächstes Update (${next.version}) erscheint bei der nächsten Suche.`}
+          {dev.upgrades.length > 0 && ` · ${dev.upgrades.length}× Gerät gewechselt`}
+        </div>
+      </div>
+      <Row label="Simulation zurücksetzen" hint="Zurück auf Aurora OS 2.1 und das erste Gerät (32 GB).">
+        <button
+          className="btn"
+          onClick={async () => {
+            if (!(await dialogs.confirm('Simulation zurücksetzen?', { message: 'Version, Gerät und Speicher der Simulation fangen von vorn an. Deine Daten bleiben.', confirmLabel: 'Zurücksetzen', danger: true }))) return;
+            resetSimulation();
+            u.set({ sim: null, blocked: null, status: 'idle' });
+          }}
+        >
+          Zurücksetzen
+        </button>
+      </Row>
+    </Group>
+  );
+}
+
 function UpdatesPane() {
   const u = useUpdates();
+  const version = useDisplayVersion();
+  const device = deviceById(useDevice((d) => d.deviceId));
+  const leftovers = useDevice((d) => d.leftoversGB);
+  const simInstalled = SIM_RELEASES.find((r) => r.version === version);
   const [releaseQuery, setReleaseQuery] = useState('');
   const [openRelease, setOpenRelease] = useState<string | null>(RELEASES[0].version);
   const [backupInfo, setBackupInfo] = useState('');
@@ -1228,11 +1357,11 @@ function UpdatesPane() {
       case 'current':
         return { icon: <CheckCircle2 size={18} />, title: 'Aurora OS ist auf dem neuesten Stand', tone: '#30d158' };
       case 'available':
-        return { icon: <DownloadCloud size={18} />, title: `Aurora OS ${u.remote?.version} ist verfügbar`, tone: '#0a84ff' };
+        return { icon: <DownloadCloud size={18} />, title: `Aurora OS ${u.sim?.version ?? u.remote?.version} ist verfügbar`, tone: '#0a84ff' };
       case 'downloading':
         return { icon: <Loader2 size={18} className="animate-spin" />, title: `Update wird geladen … ${Math.round(u.progress * 100)} %`, tone: '#0a84ff' };
       case 'installing':
-        return { icon: <Loader2 size={18} className="animate-spin" />, title: 'Wird installiert …', tone: '#0a84ff' };
+        return { icon: <Loader2 size={18} className="animate-spin" />, title: `Wird installiert … ${u.sim ? Math.round(u.progress * 100) + ' %' : ''}`, tone: '#0a84ff' };
       case 'unreachable':
         return { icon: <AlertTriangle size={18} />, title: 'Update-Prüfung hier nicht möglich', tone: '#ff9f0a' };
       default:
@@ -1240,7 +1369,11 @@ function UpdatesPane() {
     }
   })();
 
-  const releases = RELEASES.filter((r) => !releaseQuery || `${r.version} ${r.title} ${r.highlights.map((h) => h.text).join(' ')}`.toLowerCase().includes(releaseQuery.toLowerCase()));
+  const allReleases = [
+    ...SIM_RELEASES.slice(0, SIM_RELEASES.indexOf(simInstalled!) + 1).reverse(),
+    ...RELEASES,
+  ];
+  const releases = allReleases.filter((r) => !releaseQuery || `${r.version} ${r.title} ${r.highlights.map((h) => h.text).join(' ')}`.toLowerCase().includes(releaseQuery.toLowerCase()));
 
   return (
     <>
@@ -1249,9 +1382,9 @@ function UpdatesPane() {
         <div className="flex items-center gap-4 p-5">
           <AuroraLogo size={64} />
           <div className="min-w-0 flex-1">
-            <div className="text-[22px] font-bold leading-tight">Aurora OS {APP_VERSION}</div>
+            <div className="text-[22px] font-bold leading-tight" data-testid="update-version">Aurora OS {version}</div>
             <div className="text-[12px] opacity-80">
-              Build {BUILD_ID.split('-')[0]} · {built.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}
+              „{simInstalled?.codename ?? 'Polarlicht'}“ · {device.name} · Build {BUILD_ID.split('-')[0]} vom {built.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}
             </div>
           </div>
         </div>
@@ -1282,7 +1415,66 @@ function UpdatesPane() {
         )}
       </div>
 
-      {u.status === 'available' && u.remote && (
+      {u.status === 'available' && u.sim && (
+        <Group title="Verfügbares Update">
+          <div className="p-4" data-testid="sim-update">
+            <div className="flex items-start gap-3">
+              <span className="flex h-11 min-w-[64px] items-center justify-center rounded-xl px-2 text-[14px] font-bold text-white" style={{ background: KIND_LABEL[u.sim.kind].color }}>
+                {u.sim.version}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[15px] font-semibold">{u.sim.title}</div>
+                <div className="muted text-[12px]">
+                  {KIND_LABEL[u.sim.kind].label} · {formatGB(u.sim.sizeGB)} · braucht {formatGB(Math.round(u.sim.sizeGB * 12) / 10)} frei zum Installieren
+                </div>
+              </div>
+              <button className="btn btn-primary" onClick={() => void installUpdate()}>
+                Installieren
+              </button>
+            </div>
+            <div className="mt-3 flex flex-col gap-1.5">
+              {u.sim.highlights.map((h, i) => (
+                <div key={i} className="flex items-start gap-2 text-[13px] leading-snug">
+                  <span>{h.icon}</span>
+                  <span>{h.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {u.blocked && (
+            <div className="border-t border-[var(--border)] bg-[#ff453a]/8 p-4 text-[13px] leading-snug" data-testid="update-blocked">
+              <div className="mb-1 flex items-center gap-2 font-semibold text-[#ff453a]">
+                <AlertTriangle size={16} /> {u.blocked.reason === 'chip' ? 'Dein Gerät ist zu alt' : 'Nicht genügend Speicher'}
+              </div>
+              {u.blocked.reason === 'chip' ? (
+                <span>
+                  Aurora OS {u.sim.version} braucht mindestens einen {DEVICES.find((d) => d.gen === (u.blocked as { needGen: number }).needGen)?.chip}-Chip. Dein {device.name} hat einen {device.chip}. Zeit für ein neues Gerät.
+                </span>
+              ) : (
+                <span>
+                  Zum Installieren brauchst du {formatGB(u.blocked.needGB)} freien Speicher, frei sind nur {formatGB(u.blocked.freeGB)}.{' '}
+                  {leftovers > 0 ? `Mit „Speicher freigeben“ holst du ${formatGB(leftovers)} zurück` : 'Aufräumen reicht nicht mehr'} – sonst hilft nur ein Gerät mit mehr Speicher.
+                </span>
+              )}
+              {u.blocked.reason === 'storage' && leftovers > 0 && (
+                <button
+                  className="btn mt-3"
+                  onClick={() => {
+                    const gb = freeUpSpace();
+                    refreshBlocker();
+                    islandPush({ kind: 'system', icon: '🧹', title: `${formatGB(gb)} freigegeben`, body: 'Update-Reste entfernt' });
+                  }}
+                >
+                  Speicher freigeben ({formatGB(leftovers)})
+                </button>
+              )}
+            </div>
+          )}
+          {u.blocked && <DeviceUpgradeList minGen={u.blocked.reason === 'chip' ? u.blocked.needGen : 0} needGB={u.sim.sizeGB * 1.2} />}
+        </Group>
+      )}
+
+      {u.status === 'available' && !u.sim && u.remote && (
         <Group title="Verfügbares Update">
           <Row label={`Aurora OS ${u.remote.version}`} hint={`Build ${u.remote.build.split('-')[0]} · veröffentlicht ${new Date(u.remote.date).toLocaleString('de-DE')}`}>
             <button className="btn btn-primary" onClick={() => void installUpdate()}>
@@ -1305,9 +1497,20 @@ function UpdatesPane() {
       )}
 
       <Group title="Automatische Updates">
-        <Row label="Automatisch nach Updates suchen" hint={u.lastCheck ? `Zuletzt geprüft ${relativeTime(u.lastCheck)}` : 'Beim Start und alle 30 Minuten'}>
+        <Row label="Automatisch nach Updates suchen" hint={u.lastCheck ? `Zuletzt geprüft ${relativeTime(u.lastCheck)}` : `Beim Start und alle ${u.checkInterval} Minuten`}>
           <Switch label="Automatisch nach Updates suchen" on={u.autoCheck} onChange={(v) => u.set({ autoCheck: v })} />
         </Row>
+        {u.autoCheck && (
+          <Row label="Suchen alle" hint="Wie oft Aurora OS im Hintergrund nach Updates sucht. Die simulierten Systemupdates erscheinen in diesem Abstand nacheinander; echte neue Programmversionen, sobald sie veröffentlicht sind.">
+            <div className="segmented">
+              {CHECK_INTERVALS.map((n) => (
+                <button key={n} className={u.checkInterval === n ? 'on' : ''} onClick={() => u.set({ checkInterval: n })}>
+                  {n === 60 ? '1 Std.' : `${n} Min.`}
+                </button>
+              ))}
+            </div>
+          </Row>
+        )}
         <Row label="Beim Sperren automatisch installieren" hint="Ein verfügbares Update wird installiert, wenn du das iPad sperrst – so stört es nie.">
           <Switch label="Beim Sperren automatisch installieren" on={u.autoInstall} onChange={(v) => u.set({ autoInstall: v })} />
         </Row>
@@ -1315,6 +1518,8 @@ function UpdatesPane() {
           <Switch label="Mitteilung bei neuen Updates" on={u.notifyOnUpdate} onChange={(v) => u.set({ notifyOnUpdate: v })} />
         </Row>
       </Group>
+
+      <SimRoadmap />
 
       <Group title="Datensicherung">
         <Row label="Datensicherung erstellen" hint={backupInfo || 'Alle Daten dieses Kontos als Datei (Dateien, Notizen, Termine, Kontakte, Spielstände, Einstellungen). Passwörter, Tagebuch, API-Schlüssel und Face ID bleiben aus Sicherheitsgründen draußen.'}>
@@ -1351,8 +1556,8 @@ function UpdatesPane() {
         <div className="border-b border-[var(--border)] p-3">
           <input className="input !h-9" placeholder="Neuerungen durchsuchen" aria-label="Neuerungen durchsuchen" value={releaseQuery} onChange={(e) => setReleaseQuery(e.target.value)} />
         </div>
-        {releases.map((r) => {
-          const installed = APP_VERSION.startsWith(r.version);
+        {releases.slice(0, releaseQuery ? 200 : 25).map((r) => {
+          const installed = simInstalled ? r.version === version : APP_VERSION.startsWith(r.version);
           const open = openRelease === r.version || !!releaseQuery;
           return (
             <div key={r.version} className="border-b border-[var(--border)] last:border-0" data-testid="release">
@@ -1387,7 +1592,7 @@ function UpdatesPane() {
 
       <Group title="Update-Verlauf auf diesem Gerät">
         {u.history.map((h, i) => (
-          <Row key={h.build} label={`Aurora OS ${h.version}`} hint={`Build ${h.build.split('-')[0]} · zuerst gestartet ${new Date(h.firstSeen).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}>
+          <Row key={h.build} label={`Aurora OS ${h.version}`} hint={`${h.build.startsWith('sim-') ? 'Systemupdate' : 'Build ' + h.build.split('-')[0]} · ${h.build.startsWith('sim-') ? 'installiert' : 'zuerst gestartet'} ${new Date(h.firstSeen).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}>
             {i === 0 ? (
               <span className="rounded-full bg-[#30d158]/15 px-2 py-0.5 text-[11px] font-semibold text-[#248a3d]">Aktuell</span>
             ) : (
