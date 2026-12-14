@@ -10,7 +10,8 @@
  * If neither is available, the island explains how to set it up.
  */
 import { OS_TOOLS, toolByName } from './tools';
-import { loadAiAccess, type AiAccess } from '../secret';
+import { loadAiAccess, saveAiAccess, hasStoredApiKey, type AiAccess } from '../secret';
+import { listGeminiModels, geminiGenerate, GeminiError, type GeminiContent, type GeminiPart } from './gemini';
 import { providerById } from './providers';
 
 export type Backend = 'artifact' | 'api' | 'none';
@@ -168,6 +169,7 @@ async function runTool(name: string, input: Record<string, unknown>, o: AskOptio
 async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
   const access = await loadAiAccess();
   if (!access) throw new AssistantError('none', 'Kein API-Schlüssel hinterlegt.');
+  if (access.provider === 'gemini') return askGemini(access, turns, o);
   if (access.provider !== 'anthropic') return askCompat(access, turns, o);
   const apiKey = access.key;
   // loaded on demand so the SDK isn't part of the start-up bundle
@@ -276,6 +278,10 @@ export async function askPlain(prompt: string, signal?: AbortSignal): Promise<st
   }
   if (backend === 'api') {
     const access = (await loadAiAccess())!;
+    if (access.provider === 'gemini') {
+      const reply = await withGeminiModel(access, (model) => geminiGenerate(access.key, model, { contents: [{ role: 'user', parts: [{ text: prompt }] }], maxTokens: 1024 }, signal));
+      return reply.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();
+    }
     if (access.provider !== 'anthropic') {
       const msg = await compatRequest(access, [{ role: 'user', content: prompt }], undefined, signal);
       return (msg.content ?? '').trim();
@@ -389,6 +395,98 @@ async function askCompat(a: AiAccess, turns: Turn[], o: AskOptions): Promise<str
       }
       messages.push({ role: 'tool', tool_call_id: call.id, content });
     }
+  }
+  if (!shown.trim()) throw new AssistantError('empty_completion', SAMPLE_ERRORS.empty_completion);
+  return shown;
+}
+
+/* ------------------------------------------------ Google Gemini (native API) */
+
+const geminiMessage = (e: GeminiError) => {
+  const m = e.message;
+  if (e.status === 400 && /api key|API_KEY/i.test(m)) return 'Google lehnt den Schlüssel ab. Prüf ihn in den Einstellungen (neue Schlüssel beginnen mit „AQ.“).';
+  if (e.status === 401 || e.status === 403) return `Google lehnt den Schlüssel ab${m ? `: ${m.slice(0, 140)}` : '.'}`;
+  if (e.status === 429) return 'Das Kontingent von Google ist gerade aufgebraucht. Versuch es in einer Minute noch einmal.';
+  if (e.status === 0) return 'Google Gemini ist nicht erreichbar. Bist du online?';
+  return `Google Gemini meldet einen Fehler (${e.status})${m ? `: ${m.slice(0, 160)}` : ''}`;
+};
+/** the model does not exist (any more) or cannot be used with this key → try another one */
+const modelGone = (e: unknown) => e instanceof GeminiError && (e.status === 404 || (e.status === 400 && /model|not found|not supported|deprecated|no longer/i.test(e.message) && !/api key/i.test(e.message)));
+
+/**
+ * Run a request with a working Gemini model: the stored one first; if Google says it is gone,
+ * fetch the models this key may use, try them newest first and remember the one that works.
+ */
+async function withGeminiModel<T>(access: AiAccess, run: (model: string) => Promise<T>): Promise<T> {
+  const tried = new Set<string>();
+  const attempt = async (model: string): Promise<T> => {
+    tried.add(model);
+    const out = await run(model);
+    if (access.model !== model) {
+      access.model = model;
+      await saveAiAccess(access, await hasStoredApiKey());
+    }
+    return out;
+  };
+  try {
+    if (access.model) return await attempt(access.model);
+  } catch (e) {
+    if (!modelGone(e)) throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
+  }
+  let models: string[];
+  try {
+    models = await listGeminiModels(access.key);
+  } catch (e) {
+    throw new AssistantError('models', e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
+  }
+  for (const m of models.filter((x) => !tried.has(x)).slice(0, 5)) {
+    try {
+      return await attempt(m);
+    } catch (e) {
+      if (!modelGone(e)) throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar.');
+    }
+  }
+  throw new AssistantError('404', 'Google bietet für diesen Schlüssel gerade kein passendes Gemini-Modell an.');
+}
+
+async function askGemini(a: AiAccess, turns: Turn[], o: AskOptions): Promise<string> {
+  const conv = recent(turns);
+  const contents: GeminiContent[] = conv.map((t, i) => ({
+    role: t.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: i === conv.length - 1 ? `${contextLine()}\n${t.content}` : t.content }],
+  }));
+  const tools = OS_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
+  let shown = '';
+  for (let round = 0; round < 6; round++) {
+    let reply: GeminiContent;
+    try {
+      reply = await withGeminiModel(a, (model) => geminiGenerate(a.key, model, { system: RULES + NO_WEB, contents, tools, maxTokens: 2048 }, o.signal));
+    } catch (e) {
+      if (o.signal.aborted) throw new AssistantError('cancelled', 'Abgebrochen', shown);
+      throw e;
+    }
+    const text = reply.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();
+    if (text) {
+      shown = shown ? `${shown}\n\n${text}` : text;
+      o.onText(shown);
+    }
+    const calls = reply.parts.filter((p) => p.functionCall);
+    if (!calls.length) break;
+    // send the model's turn back unchanged (it may carry thought signatures)
+    contents.push(reply);
+    const responses: GeminiPart[] = [];
+    for (const p of calls) {
+      const call = p.functionCall!;
+      let response: Record<string, unknown>;
+      try {
+        const r = await runTool(call.name, call.args && typeof call.args === 'object' ? call.args : {}, o);
+        response = { result: r };
+      } catch (e) {
+        response = { error: (e as Error).message };
+      }
+      responses.push({ functionResponse: { name: call.name, response, ...(call.id ? { id: call.id } : {}) } });
+    }
+    contents.push({ role: 'user', parts: responses });
   }
   if (!shown.trim()) throw new AssistantError('empty_completion', SAMPLE_ERRORS.empty_completion);
   return shown;
