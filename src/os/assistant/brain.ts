@@ -5,11 +5,13 @@
  *  1. "artifact": the page runs inside a Claude viewer (claude.ai artifact). It uses the
  *     viewer's own Claude account via the platform's `sample` capability. No API key needed.
  *  2. "api": the page runs self-hosted (e.g. GitHub Pages / home-screen web app). It uses the
- *     user's own Anthropic API key (stored encrypted, see secret.ts) with the official SDK.
+ *     user's own key (stored encrypted, see secret.ts): Claude through the official Anthropic SDK,
+ *     other providers (OpenAI, Gemini, Mistral, …) through their OpenAI-compatible API.
  * If neither is available, the island explains how to set it up.
  */
 import { OS_TOOLS, toolByName } from './tools';
-import { loadApiKey } from '../secret';
+import { loadAiAccess, type AiAccess } from '../secret';
+import { providerById } from './providers';
 
 export type Backend = 'artifact' | 'api' | 'none';
 export interface Turn {
@@ -44,7 +46,7 @@ const RULES = `Du bist „Aurora“, die Sprachassistentin von Aurora OS, einem 
 - Aurora OS ist eine Simulation: Du kannst nichts außerhalb dieser Web-App steuern (kein echtes WLAN, keine echten Anrufe, keine echten Nachrichten).`;
 
 const NO_WEB = `
-- Du hast hier keinen Internetzugang. Bei Wissensfragen antworte aus deinem Wissen. Wenn etwas aktuell sein müsste (Nachrichten, Wetter, Preise, Ergebnisse), sag ehrlich, dass dein Wissen veraltet sein kann und die Internetsuche nur mit eigenem API-Schlüssel in der selbst gehosteten Version von Aurora OS verfügbar ist.`;
+- Du hast hier keinen Internetzugang. Bei Wissensfragen antworte aus deinem Wissen. Wenn etwas aktuell sein müsste (Nachrichten, Wetter, Preise, Ergebnisse), sag ehrlich, dass dein Wissen veraltet sein kann und die Internetsuche nur mit eigenem Claude-Schlüssel in der selbst gehosteten Version von Aurora OS verfügbar ist.`;
 const WEB = `
 - Du kannst mit web_search im Internet suchen. Nutze es für alles, was aktuell sein muss (Nachrichten, Wetter, Öffnungszeiten, Preise, Sportergebnisse, neue Ereignisse) oder wenn du unsicher bist. Fasse das Ergebnis in ein bis drei gesprochenen Sätzen zusammen und nenne die wichtigste Quelle beim Namen, ohne Links vorzulesen.`;
 
@@ -82,7 +84,7 @@ export function artifactSample(): Promise<SampleFn | null> {
 
 export async function detectBackend(): Promise<Backend> {
   if (await artifactSample()) return 'artifact';
-  if (await loadApiKey()) return 'api';
+  if (await loadAiAccess()) return 'api';
   return 'none';
 }
 
@@ -164,8 +166,10 @@ async function runTool(name: string, input: Record<string, unknown>, o: AskOptio
 /* --------------------------------------------------- self-hosted: own key */
 
 async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
-  const apiKey = await loadApiKey();
-  if (!apiKey) throw new AssistantError('none', 'Kein API-Schlüssel hinterlegt.');
+  const access = await loadAiAccess();
+  if (!access) throw new AssistantError('none', 'Kein API-Schlüssel hinterlegt.');
+  if (access.provider !== 'anthropic') return askCompat(access, turns, o);
+  const apiKey = access.key;
   // loaded on demand so the SDK isn't part of the start-up bundle
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   type Params = Parameters<InstanceType<typeof Anthropic>['beta']['messages']['stream']>[0];
@@ -271,7 +275,12 @@ export async function askPlain(prompt: string, signal?: AbortSignal): Promise<st
     }
   }
   if (backend === 'api') {
-    const apiKey = (await loadApiKey())!;
+    const access = (await loadAiAccess())!;
+    if (access.provider !== 'anthropic') {
+      const msg = await compatRequest(access, [{ role: 'user', content: prompt }], undefined, signal);
+      return (msg.content ?? '').trim();
+    }
+    const apiKey = access.key;
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     type Params = Parameters<InstanceType<typeof Anthropic>['beta']['messages']['create']>[0];
     const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 });
@@ -296,5 +305,91 @@ export async function askPlain(prompt: string, signal?: AbortSignal): Promise<st
       throw new AssistantError(String(status ?? 'network'), status === 401 ? 'Der API-Schlüssel wurde abgelehnt.' : 'Die Verbindung zu Claude ist abgebrochen.');
     }
   }
-  throw new AssistantError('none', 'Kein Zugang zu Claude eingerichtet (Einstellungen → KI-Assistent).');
+  throw new AssistantError('none', 'Kein KI-Zugang eingerichtet (Einstellungen → KI-Assistent).');
+}
+
+/* ------------------------------------- other providers: OpenAI-compatible API */
+
+interface CompatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
+  tool_call_id?: string;
+}
+
+const compatBase = (a: AiAccess) => (a.baseUrl || providerById(a.provider).baseUrl).replace(/\/+$/, '');
+
+async function compatRequest(a: AiAccess, messages: CompatMessage[], tools: unknown[] | undefined, signal?: AbortSignal): Promise<CompatMessage> {
+  const p = providerById(a.provider);
+  const base = compatBase(a);
+  if (!base) throw new AssistantError('none', 'Für den eigenen Anbieter fehlt die Adresse.');
+  const model = a.model || p.defaultModel;
+  if (!model) throw new AssistantError('none', 'Bitte gib in den Einstellungen ein Modell an.');
+  let res: Response;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', ...(a.key ? { Authorization: `Bearer ${a.key}` } : {}) },
+      body: JSON.stringify({ model, messages, max_tokens: 1500, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) }),
+    });
+  } catch {
+    if (signal?.aborted) throw new AssistantError('cancelled', 'Abgebrochen');
+    throw new AssistantError('network', `${p.name} ist nicht erreichbar. Bist du online? (Manche Anbieter erlauben keine Anfragen direkt aus dem Browser.)`);
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const j = await res.json();
+      detail = String(j?.error?.message ?? j?.message ?? '').slice(0, 160);
+    } catch {
+      /* no JSON body */
+    }
+    const text =
+      res.status === 401 || res.status === 403
+        ? `Der Schlüssel wurde von ${p.name} abgelehnt. Prüf ihn in den Einstellungen.`
+        : res.status === 404
+          ? `Das Modell „${model}“ gibt es bei ${p.name} nicht (mehr). Trag in den Einstellungen ein anderes ein.`
+          : res.status === 429
+            ? 'Gerade kommen zu viele Anfragen, oder das Guthaben ist aufgebraucht. Versuch es später noch einmal.'
+            : `${p.name} meldet einen Fehler (${res.status}).${detail ? ' ' + detail : ''}`;
+    throw new AssistantError(String(res.status), text);
+  }
+  const j = await res.json();
+  const msg = j?.choices?.[0]?.message as CompatMessage | undefined;
+  if (!msg) throw new AssistantError('empty_completion', SAMPLE_ERRORS.empty_completion);
+  return msg;
+}
+
+async function askCompat(a: AiAccess, turns: Turn[], o: AskOptions): Promise<string> {
+  const conv = recent(turns);
+  const messages: CompatMessage[] = [
+    { role: 'system', content: RULES + NO_WEB },
+    ...conv.map((t, i) => ({ role: t.role, content: i === conv.length - 1 ? `${contextLine()}\n${t.content}` : t.content }) as CompatMessage),
+  ];
+  const tools = OS_TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  let shown = '';
+  for (let round = 0; round < 6; round++) {
+    const msg = await compatRequest(a, messages, tools, o.signal);
+    const text = (msg.content ?? '').trim();
+    if (text) {
+      shown = shown ? `${shown}\n\n${text}` : text;
+      o.onText(shown);
+    }
+    if (!msg.tool_calls?.length) break;
+    messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: msg.tool_calls });
+    for (const call of msg.tool_calls) {
+      let content: string;
+      try {
+        const input = call.function.arguments ? (JSON.parse(call.function.arguments) as Record<string, unknown>) : {};
+        const r = await runTool(call.function.name, input && typeof input === 'object' ? input : {}, o);
+        content = typeof r === 'string' ? r : JSON.stringify(r);
+      } catch (e) {
+        content = `Fehler: ${(e as Error).message}`;
+      }
+      messages.push({ role: 'tool', tool_call_id: call.id, content });
+    }
+  }
+  if (!shown.trim()) throw new AssistantError('empty_completion', SAMPLE_ERRORS.empty_completion);
+  return shown;
 }
