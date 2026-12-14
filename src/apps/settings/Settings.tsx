@@ -41,7 +41,9 @@ import { useViewport, safeArea } from '../../os/hooks';
 import { Mic } from 'lucide-react';
 import { useStages } from '../../stores/stages';
 import { useAssistant, usePrefs } from '../../stores/assistant';
-import { saveApiKey, hasStoredApiKey, forgetApiKey, loadApiKey, maskKey } from '../../os/secret';
+import { saveAiAccess, hasStoredApiKey, forgetApiKey, loadAiAccess, maskKey, type AiAccess } from '../../os/secret';
+import { PROVIDERS, providerById, type ProviderId } from '../../os/assistant/providers';
+import { askPlain } from '../../os/assistant/brain';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
 type Pane = 'profile' | 'users' | 'updates' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
@@ -60,7 +62,7 @@ const PANES: { id: Pane; label: string; icon: React.ComponentType<{ size?: numbe
   { id: 'desktop', label: 'Schreibtisch & Widgets', icon: Monitor, color: '#30d158', section: 'Darstellung', about: 'Symbole und Widgets auf dem Schreibtisch.' },
   { id: 'animations', label: 'Animationen', icon: Sparkles, color: '#a259ff', section: 'Darstellung', about: 'Bewegungen im ganzen System.' },
   { id: 'island', label: 'Dynamic Island & Fokus', icon: Sparkles, color: '#000000', section: 'Funktionen', about: 'Aktivitäten, Mitteilungen und Fokusmodi.' },
-  { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff', section: 'Funktionen', about: 'Zugang zu Claude, Stimme und Internetsuche.' },
+  { id: 'assistant', label: 'KI-Assistent (Aurora)', icon: Mic, color: '#7a5cff', section: 'Funktionen', about: 'Zugang zur KI (Claude, ChatGPT, Gemini …), Stimme und Internetsuche.' },
   { id: 'ipad', label: 'iPad & Vollbild', icon: Tablet, color: '#0a84ff', section: 'Funktionen', about: 'Vollbild, Gesten, Fenstergruppen und Tastatur.' },
 ];
 const SECTIONS: Section[] = ['Konto', 'Allgemein', 'Darstellung', 'Funktionen'];
@@ -960,10 +962,21 @@ function AssistantPane() {
   const refresh = useAssistant((a) => a.refreshBackend);
   const [key, setKey] = useState('');
   const [remember, setRemember] = useState(true);
-  const [current, setCurrent] = useState<string | null>(null);
+  const [current, setCurrent] = useState<AiAccess | null>(null);
   const [stored, setStored] = useState(false);
+  const [provider, setProvider] = useState<ProviderId>('anthropic');
+  const [model, setModel] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [test, setTest] = useState<{ state: 'idle' | 'running' | 'ok' | 'error'; text: string }>({ state: 'idle', text: '' });
+  const prov = providerById(provider);
   const reload = async () => {
-    setCurrent(await loadApiKey());
+    const a = await loadAiAccess();
+    setCurrent(a);
+    if (a) {
+      setProvider(a.provider);
+      setModel(a.model ?? '');
+      setBaseUrl(a.baseUrl ?? '');
+    }
     setStored(await hasStoredApiKey());
     await refresh();
   };
@@ -973,27 +986,48 @@ function AssistantPane() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const save = async () => {
-    const k = key.trim();
-    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) {
-      await dialogs.alert('Das sieht nicht nach einem Anthropic-API-Schlüssel aus', 'Er beginnt mit „sk-ant-“. Du bekommst ihn in der Claude Console unter „API Keys“.');
-      return;
+    // keep the stored key when only provider settings (model, address) change
+    const k = key.trim() || (current?.provider === provider ? current.key : '');
+    if (provider === 'custom') {
+      if (!/^https?:\/\/\S+$/.test(baseUrl.trim())) return void (await dialogs.alert('Adresse fehlt', 'Gib die Adresse des Anbieters an, z. B. http://192.168.1.20:11434/v1 für Ollama.'));
+      if (!model.trim()) return void (await dialogs.alert('Modell fehlt', 'Gib den Namen des Modells an, z. B. llama3.2.'));
+    } else if (!k) {
+      return void (await dialogs.alert('Schlüssel fehlt', `Du bekommst ihn unter ${prov.getKey}.`));
+    } else if (prov.keyPattern && !prov.keyPattern.test(k)) {
+      if (!(await dialogs.confirm(`Das sieht nicht nach einem ${prov.name}-Schlüssel aus`, { message: `Erwartet wird etwa „${prov.keyHint}“. Trotzdem speichern?`, confirmLabel: 'Trotzdem speichern' }))) return;
     }
-    await saveApiKey(k, remember);
+    const access: AiAccess = {
+      provider,
+      key: k,
+      ...(provider !== 'anthropic' && model.trim() ? { model: model.trim() } : {}),
+      ...(provider === 'custom' ? { baseUrl: baseUrl.trim() } : {}),
+    };
+    await saveAiAccess(access, remember);
     setKey('');
+    setTest({ state: 'idle', text: '' });
     await reload();
-    notify({ title: 'API-Schlüssel gespeichert', body: remember ? 'Verschlüsselt auf diesem Gerät' : 'Nur für diese Sitzung', appId: 'settings' });
+    notify({ title: `${prov.name} eingerichtet`, body: remember ? 'Verschlüsselt auf diesem Gerät gespeichert' : 'Nur für diese Sitzung', appId: 'settings' });
+  };
+  const runTest = async () => {
+    setTest({ state: 'running', text: 'Verbindung wird geprüft …' });
+    try {
+      const answer = await askPlain('Antworte nur mit dem Wort: Bereit');
+      setTest({ state: 'ok', text: `Verbindung klappt – Antwort: „${answer.slice(0, 60)}“` });
+    } catch (e) {
+      setTest({ state: 'error', text: (e as Error).message });
+    }
   };
   const status =
     backend === 'artifact'
       ? ['Über dein Claude-Konto', 'Aurora OS läuft in Claude. Antworten zählen zu deiner normalen Claude-Nutzung; beim ersten Mal fragt Claude um Erlaubnis.', '#30d158']
       : backend === 'api'
-        ? ['Eigener API-Schlüssel', 'Anfragen gehen direkt von diesem iPad an die Anthropic-API und werden über deinen Schlüssel abgerechnet.', '#30d158']
+        ? [`Eigener Schlüssel · ${providerById(current?.provider ?? 'anthropic').name}`, `Anfragen gehen direkt von diesem iPad an ${providerById(current?.provider ?? 'anthropic').name} und werden über deinen Schlüssel abgerechnet.`, '#30d158']
         : backend === 'none'
           ? ['Nicht eingerichtet', 'Öffne Aurora OS in Claude oder hinterlege unten einen eigenen API-Schlüssel.', '#ff9f0a']
           : ['Wird geprüft …', '', '#8e8e93'];
   return (
     <>
-      <Group title="Zugang zu Claude">
+      <Group title="Zugang zur KI">
         <div className="flex items-start gap-3 px-3 py-3">
           <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: status[2] }} />
           <div>
@@ -1005,25 +1039,71 @@ function AssistantPane() {
       {backend !== 'artifact' && (
         <Group title="Eigener API-Schlüssel (selbst gehostet)">
           {current && (
-            <Row label={maskKey(current)} hint={stored ? 'Verschlüsselt gespeichert (AES-GCM, Schlüssel nicht auslesbar)' : 'Nur im Arbeitsspeicher – weg nach dem Neuladen'}>
-              <button className="btn" onClick={async () => (await forgetApiKey(), await reload())}>
-                Entfernen
-              </button>
+            <Row
+              label={`${providerById(current.provider).name} · ${maskKey(current.key)}`}
+              hint={`${current.model || providerById(current.provider).defaultModel}${current.baseUrl ? ' · ' + current.baseUrl : ''} · ${stored ? 'verschlüsselt gespeichert' : 'nur im Arbeitsspeicher'}`}
+            >
+              <span className="flex gap-2">
+                <button className="btn" disabled={test.state === 'running'} onClick={() => void runTest()}>
+                  Testen
+                </button>
+                <button className="btn" onClick={async () => (await forgetApiKey(), setTest({ state: 'idle', text: '' }), await reload())}>
+                  Entfernen
+                </button>
+              </span>
             </Row>
           )}
+          {test.state !== 'idle' && (
+            <div className={`px-4 py-2 text-[12px] ${test.state === 'error' ? 'text-[#ff453a]' : test.state === 'ok' ? 'text-[#248a3d]' : 'muted'}`} data-testid="ai-test">
+              {test.text}
+            </div>
+          )}
           <div className="flex flex-col gap-2 px-3 py-3">
-            <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" aria-label="API-Schlüssel" value={key} onChange={(e) => setKey(e.target.value)} />
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Anbieter">
+              {PROVIDERS.map((p) => (
+                <button
+                  key={p.id}
+                  role="radio"
+                  aria-checked={provider === p.id}
+                  className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${provider === p.id ? 'border-transparent bg-[var(--accent)] text-white' : 'border-[var(--border)]'}`}
+                  onClick={() => {
+                    setProvider(p.id);
+                    setModel(current?.provider === p.id ? (current.model ?? '') : '');
+                    setBaseUrl(current?.provider === p.id ? (current.baseUrl ?? '') : '');
+                  }}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <input
+              className="input"
+              type="password"
+              autoComplete="off"
+              placeholder={current?.provider === provider ? 'Neuer Schlüssel (leer lassen = alten behalten)' : prov.keyHint}
+              aria-label="API-Schlüssel"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+            {provider === 'custom' && (
+              <input className="input" placeholder="Adresse, z. B. http://192.168.1.20:11434/v1" aria-label="Adresse des Anbieters" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoCapitalize="off" spellCheck={false} />
+            )}
+            {provider !== 'anthropic' && (
+              <input className="input" placeholder={prov.defaultModel ? `Modell (Standard: ${prov.defaultModel})` : 'Modell, z. B. llama3.2'} aria-label="Modell" value={model} onChange={(e) => setModel(e.target.value)} autoCapitalize="off" spellCheck={false} />
+            )}
             <div className="flex items-center justify-between gap-2">
               <div className="segmented">
                 <button className={remember ? 'on' : ''} onClick={() => setRemember(true)}>Verschlüsselt speichern</button>
                 <button className={!remember ? 'on' : ''} onClick={() => setRemember(false)}>Nur diese Sitzung</button>
               </div>
-              <button className="btn btn-primary" disabled={!key.trim()} onClick={save}>
+              <button className="btn btn-primary" disabled={!key.trim() && current?.provider !== provider && provider !== 'custom'} onClick={save}>
                 Sichern
               </button>
             </div>
             <div className="muted text-[11px] leading-snug">
-              Den Schlüssel bekommst du in der Claude Console (console.anthropic.com → API Keys). Er wird nur an api.anthropic.com gesendet. Tipp: Lege einen eigenen Schlüssel mit Ausgabenlimit nur für Aurora an.
+              Schlüssel bekommst du hier: {prov.getKey}. Er wird nur an {provider === 'custom' ? 'die angegebene Adresse' : new URL(prov.baseUrl).host} gesendet.
+              {provider !== 'anthropic' && ' Mit diesem Anbieter kann Aurora alle Aktionen ausführen, aber nicht im Internet suchen – das geht nur mit Claude.'}
+              {' '}Tipp: Lege einen eigenen Schlüssel mit Ausgabenlimit nur für Aurora an.
             </div>
           </div>
         </Group>
@@ -1037,9 +1117,15 @@ function AssistantPane() {
         </Row>
         <Row
           label="Internetsuche"
-          hint={backend === 'api' ? 'Aurora sucht bei aktuellen Fragen im Web (Anthropic-Websuche, kostet etwa 1 Cent pro Suche)' : 'Nur selbst gehostet mit eigenem API-Schlüssel – in Claude kann die Seite nicht ins Internet'}
+          hint={
+            backend === 'api' && current?.provider === 'anthropic'
+              ? 'Aurora sucht bei aktuellen Fragen im Web (Anthropic-Websuche, kostet etwa 1 Cent pro Suche)'
+              : backend === 'api'
+                ? `Mit ${providerById(current?.provider ?? 'anthropic').name} nicht verfügbar – nur mit einem Claude-Schlüssel`
+                : 'Nur selbst gehostet mit eigenem Claude-Schlüssel – in Claude kann die Seite nicht ins Internet'
+          }
         >
-          <Switch label="Internetsuche" on={prefs.webSearch && backend === 'api'} onChange={(v) => backend === 'api' && prefs.set({ webSearch: v })} />
+          <Switch label="Internetsuche" on={prefs.webSearch && backend === 'api' && current?.provider === 'anthropic'} onChange={(v) => backend === 'api' && current?.provider === 'anthropic' && prefs.set({ webSearch: v })} />
         </Row>
         <Row label="Antworten vorlesen">
           <Switch label="Antworten vorlesen" on={prefs.speakReplies} onChange={(v) => prefs.set({ speakReplies: v })} />
