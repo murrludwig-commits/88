@@ -22,7 +22,8 @@ export interface Provider {
 export const PROVIDERS: Provider[] = [
   { id: 'anthropic', name: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com', defaultModel: 'claude-opus-5-5', keyHint: 'sk-ant-…', keyPattern: /^sk-ant-[A-Za-z0-9_-]{20,}$/, getKey: 'console.anthropic.com → API Keys', webSearch: true },
   { id: 'openai', name: 'OpenAI (ChatGPT)', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini', keyHint: 'sk-…', keyPattern: /^sk-[A-Za-z0-9_-]{20,}$/, getKey: 'platform.openai.com → API keys', webSearch: false },
-  { id: 'gemini', name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-2.0-flash', keyHint: 'AIza…', keyPattern: /^[A-Za-z0-9_-]{30,}$/, getKey: 'aistudio.google.com → Get API key', webSearch: false },
+  // native Gemini API (see gemini.ts); the model is picked from Google's own list, never fixed
+  { id: 'gemini', name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', defaultModel: '', keyHint: 'AQ.… (neu) oder AIza… (alt)', keyPattern: /^(AQ\.[A-Za-z0-9._-]{20,}|AIza[A-Za-z0-9_-]{30,})$/, getKey: 'aistudio.google.com → Get API key', webSearch: false },
   { id: 'mistral', name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', defaultModel: 'mistral-small-latest', keyHint: 'Mistral-Schlüssel', keyPattern: /^[A-Za-z0-9]{20,}$/, getKey: 'console.mistral.ai → API Keys', webSearch: false },
   { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'llama-3.3-70b-versatile', keyHint: 'gsk_…', keyPattern: /^gsk_[A-Za-z0-9]{20,}$/, getKey: 'console.groq.com → API Keys', webSearch: false },
   { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openai/gpt-4o-mini', keyHint: 'sk-or-…', keyPattern: /^sk-or-[A-Za-z0-9_-]{20,}$/, getKey: 'openrouter.ai → Keys', webSearch: false },
@@ -37,7 +38,7 @@ export function detectProvider(key: string): ProviderId | null {
   if (k.startsWith('sk-ant-')) return 'anthropic';
   if (k.startsWith('sk-or-')) return 'openrouter';
   if (k.startsWith('gsk_')) return 'groq';
-  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('AIza') || k.startsWith('AQ.')) return 'gemini';
   if (k.startsWith('sk-')) return 'openai';
   return null;
 }

@@ -44,6 +44,7 @@ import { useAssistant, usePrefs } from '../../stores/assistant';
 import { saveAiAccess, hasStoredApiKey, forgetApiKey, loadAiAccess, maskKey, type AiAccess } from '../../os/secret';
 import { PROVIDERS, providerById, detectProvider, listModels, pickModel, type ProviderId } from '../../os/assistant/providers';
 import { askPlain } from '../../os/assistant/brain';
+import { listGeminiModels } from '../../os/assistant/gemini';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
 type Pane = 'profile' | 'users' | 'updates' | 'ipad' | 'island' | 'assistant' | 'appearance' | 'wallpaper' | 'dock' | 'desktop' | 'animations' | 'storage' | 'about' | 'reset';
@@ -976,7 +977,7 @@ function AssistantPane() {
     if (!chooseModel || models.length || provider === 'anthropic' || provider === 'custom') return;
     const k = key.trim() || (current?.provider === provider ? current.key : '');
     if (!k) return;
-    listModels(providerById(provider).baseUrl, k, AbortSignal.timeout(8000)).then(setModels).catch(() => undefined);
+    (provider === 'gemini' ? listGeminiModels(k, AbortSignal.timeout(8000)) : listModels(providerById(provider).baseUrl, k, AbortSignal.timeout(8000))).then(setModels).catch(() => undefined);
   }, [chooseModel, provider, current, key, models.length]);
   const prov = providerById(provider);
   const reload = async () => {
@@ -1010,9 +1011,16 @@ function AssistantPane() {
     if (provider !== 'anthropic' && provider !== 'custom' && !chosen) {
       // the key holds no model – ask the provider which ones this key may use and take a good one
       try {
-        const avail = await listModels(prov.baseUrl, k, AbortSignal.timeout(8000));
-        setModels(avail);
-        chosen = (avail.includes(prov.defaultModel) ? prov.defaultModel : pickModel(provider, avail)) ?? '';
+        if (provider === 'gemini') {
+          // newest working Flash from Google's own list (models are retired often)
+          const avail = await listGeminiModels(k, AbortSignal.timeout(8000));
+          setModels(avail);
+          chosen = avail[0] ?? '';
+        } else {
+          const avail = await listModels(prov.baseUrl, k, AbortSignal.timeout(8000));
+          setModels(avail);
+          chosen = (avail.includes(prov.defaultModel) ? prov.defaultModel : pickModel(provider, avail)) ?? '';
+        }
       } catch {
         chosen = ''; // list not reachable: the provider's default is used
       }
