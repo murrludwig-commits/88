@@ -103,7 +103,7 @@ export function useIPadGestures(active: boolean) {
       }
 
       if (start.edge === 'top' && dy > 50) {
-        useIsland.getState().setMode('full');
+        useIsland.getState().setMode('search');
         start = null;
       } else if (start.edge === 'bottom' && dy < -60) {
         ui.closeAllOverlays();

@@ -1,3 +1,4 @@
+import { Padlock } from './IslandFx';
 import { FaceIdHud } from './FaceIdHud';
 import { UnlockBurst } from './UnlockBurst';
 import { listAccounts, switchUser, activeUserId } from '../os/accounts';
@@ -198,9 +199,31 @@ export function LockScreen() {
         <span className="tabular-nums">{Math.round(battery.level * 100)} %</span>
         <BatteryGlyph level={battery.level} charging={battery.charging} color="#fff" />
       </div>
-      <div className="absolute left-4 top-3 flex items-center gap-1.5 text-[13px] font-medium opacity-80">
-        <Lock size={13} /> Aurora OS
-      </div>
+      <div className="absolute left-4 top-3 flex items-center gap-1.5 text-[13px] font-medium opacity-80">Aurora OS</div>
+
+      {/* the lock animation lives in the island: shackle drops shut on locking, swings open on unlocking */}
+      <motion.div
+        className="absolute left-1/2 top-[2px] z-10 flex -translate-x-1/2 items-center justify-center gap-2 overflow-hidden bg-black text-white"
+        style={{ height: 28, boxShadow: '0 2px 8px rgba(0,0,0,.3), inset 0 0 0 .5px rgba(255,255,255,.08)' }}
+        initial={{ width: 126, borderRadius: 14 }}
+        animate={
+          leaving
+            ? { width: 170, height: 34, borderRadius: 17 }
+            : error
+              ? { width: 126, x: [0, -9, 8, -6, 4, 0] }
+              : { width: entering ? 150 : 126, height: 28, borderRadius: 14, x: 0 }
+        }
+        transition={error ? { duration: 0.45 } : { type: 'spring', stiffness: 420, damping: 22 }}
+        data-testid="lock-island"
+        aria-label={leaving ? 'Entsperrt' : 'Gesperrt'}
+      >
+        <Padlock open={leaving} size={leaving ? 18 : 15} color={leaving ? '#30d158' : error ? '#ff453a' : '#fff'} animateFrom={!leaving} />
+        {(entering || leaving) && (
+          <motion.span className="text-[11px] font-semibold" style={{ color: leaving ? '#30d158' : '#fff' }} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }}>
+            {leaving ? 'Entsperrt' : 'Code'}
+          </motion.span>
+        )}
+      </motion.div>
 
       <div className="relative flex h-full flex-col items-center" onClick={onSurface}>
         <motion.div

@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Pause, Play, SkipBack, SkipForward, Plus, RotateCcw, Square, Flag, ExternalLink, Trophy, X, Music2, Timer, Watch, Download,
-  PackagePlus, Gamepad2, CalendarDays, Wifi, WifiOff, Bluetooth, BellOff, Moon, Sun, Settings2, Shuffle, Repeat, Repeat1, Volume2,
-  SunMedium, ListMusic, Sparkles, Speaker, Headphones, Bell, Trash2, Maximize2, LayoutGrid, Globe,
+  PackagePlus, Gamepad2, CalendarDays, Wifi, WifiOff, Bluetooth, BellOff, Moon, Sun, Shuffle, Repeat, Repeat1, Volume2,
+  SunMedium, ListMusic, Sparkles, Speaker, Headphones, Globe, Search,
 } from 'lucide-react';
 import { useIsland, type IslandTransient } from '../stores/island';
 import { useAssistant } from '../stores/assistant';
@@ -13,18 +13,18 @@ import { useMusic, TRACKS, trackLength } from '../stores/music';
 import { useSettings } from '../stores/settings';
 import { useWindows, openApp } from '../stores/windows';
 import { useClock, fmtDuration } from '../stores/clock';
-import { useNotifications, groupByApp, FOCUS_LABELS } from '../stores/notifications';
-import { useReminders, dueDate } from '../stores/reminders';
+import { useNotifications, FOCUS_LABELS } from '../stores/notifications';
+import { useReminders } from '../stores/reminders';
 import { useCalendar, eventsOn } from '../stores/calendar';
-import { useGame, highscore } from '../stores/game';
 import { useUI } from '../stores/ui';
 import { APPS } from '../os/registry';
 import { AppIcon } from '../os/AppIcon';
 import { BatteryGlyph, useBattery } from '../os/system';
 import { useSplitView, useNow, useResolvedDark } from '../os/hooks';
-import { relativeTime, toDateKey } from '../os/utils';
+import { toDateKey } from '../os/utils';
 import { bus, type FocusMode } from '../os/events';
-import { toggleBrowserFullscreen, useBrowserFullscreen } from '../os/fullscreen';
+import { useGlobalSearch } from '../os/search';
+import { LockView, HudView, AnimatedEmoji, Ripple, Confetti, Sheen, HoldRing, useMotion, focusLabel } from './IslandFx';
 import type { AppId } from '../os/types';
 
 /* ------------------------------------------------------------------ helpers */
@@ -36,7 +36,6 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
   music: Music2, timer: Timer, stopwatch: Watch, download: Download, install: PackagePlus, game: Gamepad2, calendar: CalendarDays, web: Globe,
 };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const sys = (icon: string, title: string, body?: string) => bus.emit('system:message', { icon, title, body });
 
 function useIslandConfig() {
   const island = useSettings((s) => s.island);
@@ -86,6 +85,18 @@ function Artwork({ size, index }: { size: number; index?: number }) {
 /** Small visual for an activity: artwork, progress ring or icon in the type color. */
 function Glyph({ a, size }: { a: Activity; size: number }) {
   const { colors } = useIslandConfig();
+  const motionOn = useMotion();
+  // the last ten seconds of a timer: red and pulsing
+  const urgent = a.type === 'timer' && a.status === 'running' && /^0:(0\d|10)$/.test(a.badge ?? '');
+  if (urgent)
+    return (
+      <motion.div className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size, color: '#ff453a' }} animate={motionOn ? { scale: [1, 1.14, 1] } : undefined} transition={{ duration: 1, repeat: Infinity }} data-testid="timer-urgent">
+        <div className="absolute inset-0">
+          <Ring value={a.progress ?? 0} size={size} color="#ff453a" stroke={Math.max(2, size / 9)} />
+        </div>
+        <Timer size={size * 0.46} />
+      </motion.div>
+    );
   const color = colors[a.type];
   if (a.type === 'music') return <Artwork size={size} />;
   const Icon = TYPE_ICONS[a.icon] ?? TYPE_ICONS[a.type];
@@ -133,10 +144,18 @@ function ActionButtons({ a, big }: { a: Activity; big?: boolean }) {
 /* ------------------------------------------------------------------ transient views */
 
 function TransientView({ t, onClose }: { t: IslandTransient; onClose: () => void }) {
+  if (t.kind === 'lock') return <LockView t={t} />;
+  if (t.kind === 'hud') return <HudView t={t} />;
   if (t.kind === 'launch' || t.kind === 'close')
     return (
       <div className="flex h-full items-center gap-3 px-3">
-        <AppIcon spec={APPS[t.appId].icon} size={26} />
+        <motion.span
+          initial={t.kind === 'launch' ? { scale: 0.3, rotate: -30, opacity: 0 } : { scale: 1 }}
+          animate={t.kind === 'launch' ? { scale: 1, rotate: 0, opacity: 1 } : { scale: [1, 0.6], opacity: [1, 0.4] }}
+          transition={t.kind === 'launch' ? { type: 'spring', stiffness: 500, damping: 14 } : { duration: 0.6, delay: 0.25 }}
+        >
+          <AppIcon spec={APPS[t.appId].icon} size={26} />
+        </motion.span>
         <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">{t.label}</div>
         {t.kind === 'launch' ? <div className="h-4 w-4 rounded-full border-2 border-white/25 border-t-white" style={{ animation: 'spin-slow .7s linear infinite' }} /> : <span className="text-[11px] text-white/55">Beendet</span>}
       </div>
@@ -145,17 +164,22 @@ function TransientView({ t, onClose }: { t: IslandTransient; onClose: () => void
     const accent = t.priority === 'critical' ? '#ff453a' : t.priority === 'high' ? '#ff9f0a' : undefined;
     return (
       <div className="flex h-full items-center gap-3 pl-4 pr-2">
-        <div className="relative">
+        <motion.div className="relative" initial={{ x: -16, scale: 0.6, opacity: 0 }} animate={{ x: 0, scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 520, damping: 16 }}>
+          <Ripple color={accent ?? '#fff'} />
           {t.appId ? <AppIcon spec={APPS[t.appId].icon} size={38} /> : <div className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-white/15 text-xl">{t.icon ?? '🔔'}</div>}
-          {t.count > 1 && <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff453a] px-1 text-[10px] font-bold">{t.count}</span>}
-        </div>
-        <div className="min-w-0 flex-1">
+          {t.count > 1 && (
+            <motion.span key={t.count} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 12 }} className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff453a] px-1 text-[10px] font-bold">
+              {t.count}
+            </motion.span>
+          )}
+        </motion.div>
+        <motion.div className="min-w-0 flex-1" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}>
           <div className="flex items-center gap-1.5 truncate text-[13px] font-semibold" style={{ color: accent }}>
             {t.icon && t.appId && <span>{t.icon}</span>}
             <span className="truncate">{t.count > 1 ? `${t.count} Mitteilungen · ${t.appId ? APPS[t.appId].name : 'System'}` : t.title}</span>
           </div>
           <div className="line-clamp-2 text-[12px] leading-snug text-white/65">{t.count > 1 ? `Neueste: ${t.title}` : t.body}</div>
-        </div>
+        </motion.div>
         <button aria-label="Mitteilung schließen" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20" onClick={(e) => (e.stopPropagation(), onClose())}>
           <X size={13} />
         </button>
@@ -165,7 +189,7 @@ function TransientView({ t, onClose }: { t: IslandTransient; onClose: () => void
   if (t.kind === 'system')
     return (
       <div className="flex h-full items-center gap-3 px-4">
-        <span className="text-xl">{t.icon}</span>
+        <AnimatedEmoji icon={t.icon} size={20} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold">{t.title}</div>
           {t.body && <div className="truncate text-[11px] text-white/60">{t.body}</div>}
@@ -174,9 +198,7 @@ function TransientView({ t, onClose }: { t: IslandTransient; onClose: () => void
     );
   return (
     <div className="flex h-full items-center gap-3 px-4">
-      <motion.span className="text-2xl" initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
-        {t.icon}
-      </motion.span>
+      <AnimatedEmoji icon={t.icon} size={24} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-semibold text-[#ffd166]">{t.title}</div>
         {t.body && <div className="truncate text-[12px] text-white/65">{t.body}</div>}
@@ -291,8 +313,6 @@ function QuickTimers() {
 function IdlePanel() {
   const now = useNow(1000);
   const battery = useBattery();
-  const events = useCalendar((c) => c.events);
-  const next = eventsOn(events, toDateKey(now)).find((e) => e.allDay || e.end > now.toTimeString().slice(0, 5));
   const startTimer = useClock((c) => c.startTimer);
   return (
     <div className="flex flex-col gap-3">
@@ -305,7 +325,6 @@ function IdlePanel() {
           <BatteryGlyph level={battery.level} charging={battery.charging} color="#fff" /> {Math.round(battery.level * 100)} %
         </div>
       </div>
-      <div className="rounded-xl bg-white/10 px-3 py-2 text-[12px]">{next ? <>📅 {next.title} · {next.allDay ? 'ganztägig' : next.start}</> : 'Heute keine weiteren Termine'}</div>
       <div className="flex flex-wrap justify-center gap-2">
         <button className="rounded-full bg-white/12 px-3 py-1.5 text-[12px] font-semibold hover:bg-white/20" onClick={() => useMusic.getState().play()}><Play size={12} className="mr-1 inline" fill="currentColor" />Musik</button>
         <button className="rounded-full bg-white/12 px-3 py-1.5 text-[12px] font-semibold hover:bg-white/20" onClick={() => startTimer(5 * 60000, '5-Min.-Timer')}><Timer size={12} className="mr-1 inline" />5-Min.-Timer</button>
@@ -340,6 +359,9 @@ function InteractivePanel({ list, primary }: { list: Activity[]; primary: Activi
         </div>
       )}
       {!primary ? <IdlePanel /> : primary.type === 'music' ? <MusicPanel /> : <GenericPanel a={primary} />}
+      <div className="h-px bg-white/10" />
+      <QuickRow />
+      <SummaryRow />
       <div className="flex items-center justify-between">
         <div className="flex gap-1.5">
           {primary?.appId && (
@@ -347,8 +369,8 @@ function InteractivePanel({ list, primary }: { list: Activity[]; primary: Activi
               <ExternalLink size={11} /> {APPS[primary.appId].name}
             </button>
           )}
-          <button className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] hover:bg-white/20" onClick={() => setMode('full')}>
-            <Settings2 size={11} /> Mehr
+          <button className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] hover:bg-white/20" onClick={() => setMode('search')}>
+            <Search size={11} /> Suchen
           </button>
           <button
             className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] hover:bg-white/20"
@@ -372,300 +394,132 @@ function InteractivePanel({ list, primary }: { list: Activity[]; primary: Activi
   );
 }
 
-/* ------------------------------------------------------------------ full view (liquid glass sheet) */
+/* ------------------------------------------------------------------ one view: quick controls, agenda, search */
 
-function FullView({ list }: { list: Activity[] }) {
-  const [tab, setTab] = useState<'overview' | 'notifications' | 'controls'>('overview');
-  const notifications = useNotifications();
-  const unread = notifications.items.filter((n) => !n.read).length;
-  const select = useActivities((s) => s.select);
-  const setMode = useIsland((i) => i.setMode);
-  const { colors } = useIslandConfig();
-  return (
-    <div className="flex max-h-[min(78vh,640px)] flex-col" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <div className="flex shrink-0 items-center gap-1 p-2">
-        <div className="segmented flex-1">
-          {(
-            [
-              ['overview', 'Übersicht'],
-              ['notifications', `Mitteilungen${unread ? ` (${unread})` : ''}`],
-              ['controls', 'Steuerung'],
-            ] as const
-          ).map(([k, l]) => (
-            <button key={k} className={`flex-1 ${tab === k ? 'on' : ''}`} onClick={() => (setTab(k), k === 'notifications' && notifications.markAllRead())}>
-              {l}
-            </button>
-          ))}
-        </div>
-        <button aria-label="Schließen" className="icon-btn" onClick={() => setMode('compact')}>
-          <X size={15} />
-        </button>
-      </div>
-      <div className="scroll flex-1 px-3 pb-3">
-        {tab === 'overview' && (
-          <div className="flex flex-col gap-3">
-            <section>
-              <div className="sidebar-title !px-1">Aktive Vorgänge ({list.length})</div>
-              {list.length === 0 && <div className="muted px-1 text-[12px]">Keine laufenden Aktivitäten.</div>}
-              <div className="flex flex-col gap-1.5">
-                {list.map((a) => (
-                  <div key={a.id} className="card flex items-center gap-2.5 p-2">
-                    <div className="rounded-full bg-black p-1">
-                      <Glyph a={a} size={26} />
-                    </div>
-                    <button className="min-w-0 flex-1 text-left" onClick={() => (select(a.id), setMode('interactive'))}>
-                      <div className="truncate text-[12px] font-semibold">{a.title}</div>
-                      <div className="muted truncate text-[11px]">{a.subtitle}</div>
-                      {a.progress != null && (
-                        <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--border)]">
-                          <div className="h-full rounded-full" style={{ width: `${a.progress * 100}%`, background: colors[a.type], transition: 'width .4s' }} />
-                        </div>
-                      )}
-                    </button>
-                    {a.actions.filter((x) => x.primary).map((act) => {
-                      const Icon = ACTION_ICONS[act.icon] ?? Play;
-                      return (
-                        <button key={act.id} aria-label={act.label} title={act.label} className="icon-btn" onClick={act.run}>
-                          <Icon size={15} />
-                        </button>
-                      );
-                    })}
-                    {a.closable && (
-                      <button aria-label={`${a.title} beenden`} className="icon-btn" onClick={() => a.onClose?.()}>
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-            <AgendaSection />
-            <GameSection />
-          </div>
-        )}
-        {tab === 'notifications' && <NotificationsSection />}
-        {tab === 'controls' && <ControlsSection />}
-      </div>
-    </div>
-  );
-}
-
-function AgendaSection() {
-  const now = useNow(30_000);
-  const events = useCalendar((c) => c.events);
-  const rem = useReminders();
-  const today = toDateKey(now);
-  const upcoming = events
-    .filter((e) => e.date > today || (e.date === today && (e.allDay || e.end > now.toTimeString().slice(0, 5))))
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
-  let countdown = '';
-  if (upcoming && !upcoming.allDay) {
-    const [h, m] = upcoming.start.split(':').map(Number);
-    const [y, mo, d] = upcoming.date.split('-').map(Number);
-    const diff = new Date(y, mo - 1, d, h, m).getTime() - now.getTime();
-    countdown = diff <= 0 ? 'läuft gerade' : diff < 3600000 ? `in ${Math.ceil(diff / 60000)} Min.` : diff < 86400000 ? `in ${Math.floor(diff / 3600000)} Std. ${Math.round((diff % 3600000) / 60000)} Min.` : `in ${Math.ceil(diff / 86400000)} Tagen`;
-  }
-  const due = rem.items.filter((r) => !r.done && r.due && r.due.slice(0, 10) <= today).sort((a, b) => a.due!.localeCompare(b.due!));
-  const open = rem.items.filter((r) => !r.done).length;
-  return (
-    <section>
-      <div className="sidebar-title !px-1">Kalender & Erinnerungen</div>
-      <button className="card mb-1.5 flex w-full items-center gap-2.5 p-2 text-left" onClick={() => openApp('calendar', upcoming ? { date: upcoming.date } : undefined)}>
-        <span className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-lg bg-[var(--panel-solid)] text-[9px] font-bold text-[#ff3b30]">
-          {now.toLocaleDateString('de-DE', { weekday: 'short' }).toUpperCase()}
-          <span className="text-[14px] leading-none text-[var(--text)]">{now.getDate()}</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12px] font-semibold">{upcoming ? upcoming.title : 'Keine anstehenden Termine'}</span>
-          {upcoming && <span className="muted block truncate text-[11px]">{upcoming.allDay ? 'ganztägig' : `${upcoming.date === today ? 'Heute' : new Date(upcoming.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}, ${upcoming.start}`}{countdown && ` · ${countdown}`}</span>}
-        </span>
-      </button>
-      <div className="card p-2">
-        <div className="mb-1 flex items-center justify-between text-[11px]">
-          <span className="font-semibold">Fällig heute: {due.length}</span>
-          <span className="muted">{open} offen</span>
-        </div>
-        {due.length === 0 && <div className="muted text-[11px]">Alles erledigt 🎉</div>}
-        {due.slice(0, 4).map((r) => {
-          const overdue = dueDate(r.due!).getTime() < now.getTime();
-          return (
-            <div key={r.id} className="flex items-center gap-2 py-0.5 text-[12px]">
-              <button aria-label={`„${r.title}“ erledigt`} className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-[var(--accent)]" onClick={() => rem.toggle(r.id)} />
-              <span className="flex-1 truncate">{r.title}</span>
-              <span className={`text-[10px] ${overdue ? 'font-semibold text-[#ff3b30]' : 'muted'}`}>{r.due!.slice(11)}</span>
-            </div>
-          );
-        })}
-        <button className="mt-1 text-[11px] font-medium text-[var(--accent)]" onClick={() => openApp('reminders', { list: 'today' })}>
-          Erinnerungen öffnen
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function GameSection() {
-  const g = useGame();
-  const running = useActivities((s) => s.activities.game);
-  const done = Object.values(g.levels).filter((l) => l.completed).length;
-  return (
-    <section>
-      <div className="sidebar-title !px-1">Desktop Quest</div>
-      <div className="card flex items-center gap-2.5 p-2">
-        <AppIcon spec={APPS.quest.icon} size={34} />
-        <div className="min-w-0 flex-1 text-[11px]">
-          <div className="text-[12px] font-semibold">{running ? running.title : g.savedRun ? `Spielstand: Level ${g.savedRun.level}` : 'Nicht gestartet'}</div>
-          <div className="muted">Highscore {highscore(g.levels)} · {done}/5 Level · {Object.keys(g.achievements).length} Erfolge</div>
-        </div>
-        {running ? <ActionButtonsLight a={running} /> : <button className="btn !h-9" onClick={() => openApp('quest')}>Spielen</button>}
-      </div>
-    </section>
-  );
-}
-
-function ActionButtonsLight({ a }: { a: Activity }) {
-  return (
-    <div className="flex gap-1">
-      {a.actions.map((act) => {
-        const Icon = ACTION_ICONS[act.icon] ?? Play;
-        return (
-          <button key={act.id} aria-label={act.label} title={act.label} className="icon-btn" onClick={act.run}>
-            <Icon size={15} />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function NotificationsSection() {
-  const { items, remove, removeGroup, clearAll } = useNotifications();
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const groups = groupByApp(items);
-  const prioColor = { low: 'var(--text-3)', normal: 'var(--accent)', high: '#ff9f0a', critical: '#ff453a' } as const;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between px-1 pt-1">
-        <span className="muted text-[11px]">{items.length} Mitteilungen · {groups.length} Apps</span>
-        {items.length > 0 && (
-          <button className="btn !h-8 text-[11px]" onClick={clearAll}>
-            <Trash2 size={11} /> Alle löschen
-          </button>
-        )}
-      </div>
-      {items.length === 0 && <div className="muted py-6 text-center text-[12px]">Keine Mitteilungen</div>}
-      {groups.map((g) => {
-        const expanded = openGroup === g.key || g.items.length === 1;
-        const shown = expanded ? g.items : g.items.slice(0, 1);
-        return (
-          <div key={g.key} className="card overflow-hidden">
-            <div className="flex items-center gap-2 px-2 pt-2 text-[11px]">
-              {g.appId ? <AppIcon spec={APPS[g.appId].icon} size={18} /> : <Bell size={14} />}
-              <span className="flex-1 font-semibold">{g.appId ? APPS[g.appId].name : 'System'}</span>
-              {g.items.length > 1 && (
-                <button className="text-[var(--accent)]" onClick={() => setOpenGroup(expanded && openGroup ? null : g.key)}>
-                  {expanded ? 'Weniger' : `+${g.items.length - 1} weitere`}
-                </button>
-              )}
-              <button aria-label="Gruppe löschen" className="icon-btn !h-5 !w-5" onClick={() => removeGroup(g.appId)}>
-                <X size={11} />
-              </button>
-            </div>
-            {shown.map((n) => (
-              <div key={n.id} className="group flex items-start gap-2 px-2 py-1.5">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: prioColor[n.priority] }} title={`Priorität: ${n.priority}`} />
-                <button className="min-w-0 flex-1 text-left" onClick={() => n.appId && openApp(n.appId)}>
-                  <div className="flex justify-between gap-2 text-[12px]">
-                    <span className="truncate font-semibold">{n.title}</span>
-                    <span className="muted shrink-0 text-[10px]">{relativeTime(n.time)}</span>
-                  </div>
-                  <div className="muted line-clamp-2 text-[11px]">
-                    {n.silent && <BellOff size={9} className="mr-1 inline" />}
-                    {n.body}
-                  </div>
-                </button>
-                <button aria-label="Mitteilung entfernen" className="icon-btn !h-5 !w-5 opacity-0 group-hover:opacity-100 max-sm:opacity-100" onClick={() => remove(n.id)}>
-                  <X size={11} />
-                </button>
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function ControlsSection() {
+function QuickRow() {
   const s = useSettings();
   const dark = useResolvedDark();
-  const battery = useBattery();
-  const browserFull = useBrowserFullscreen();
-  const tile = (on: boolean, icon: React.ReactNode, label: string, sub: string, onClick: () => void) => (
-    <button className="card flex items-center gap-2 p-2 text-left" onClick={onClick}>
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${on ? 'bg-[var(--accent)] text-white' : 'bg-[var(--input-bg)]'}`}>{icon}</span>
-      <span className="min-w-0">
-        <span className="block truncate text-[12px] font-semibold">{label}</span>
-        <span className="muted block truncate text-[10px]">{sub}</span>
-      </span>
+  const focusOrder: FocusMode[] = ['normal', 'work', 'study', 'gaming', 'quiet'];
+  const chip = (on: boolean, icon: React.ReactNode, label: string, onClick: () => void) => (
+    <button
+      aria-label={label}
+      aria-pressed={on}
+      title={label}
+      className={`flex h-9 flex-1 items-center justify-center rounded-full transition active:scale-90 ${on ? 'bg-white text-black' : 'bg-white/12 text-white hover:bg-white/20'}`}
+      onClick={onClick}
+    >
+      {icon}
     </button>
   );
-  const setFocus = (f: FocusMode) => {
+  const nextFocus = () => {
+    const f = focusOrder[(focusOrder.indexOf(s.focus) + 1) % focusOrder.length];
     s.set({ focus: f });
     bus.emit('focus:change', { mode: f });
-    sys(FOCUS_LABELS[f].icon, `Fokus: ${FOCUS_LABELS[f].label}`, FOCUS_LABELS[f].description);
   };
   return (
-    <div className="flex flex-col gap-2 pt-1">
-      <div className="grid grid-cols-2 gap-1.5">
-        {tile(s.wifiOn, s.wifiOn ? <Wifi size={15} /> : <WifiOff size={15} />, 'WLAN', s.wifiOn ? 'Aurora-Net' : 'Aus – Downloads warten', () => {
-          s.set({ wifiOn: !s.wifiOn });
-          sys(s.wifiOn ? '🚫' : '📶', s.wifiOn ? 'WLAN getrennt' : 'WLAN verbunden');
-        })}
-        {tile(s.bluetoothOn, <Bluetooth size={15} />, 'Bluetooth', s.bluetoothOn ? 'Aurora Buds verbunden' : 'Aus', () => {
-          s.set({ bluetoothOn: !s.bluetoothOn });
-          sys('🔵', s.bluetoothOn ? 'Bluetooth aus' : 'Aurora Buds verbunden');
-        })}
-        {tile(s.doNotDisturb, <BellOff size={15} />, 'Nicht stören', s.doNotDisturb ? 'Nur kritische Meldungen' : 'Aus', () => s.set({ doNotDisturb: !s.doNotDisturb }))}
-        {tile(dark, dark ? <Moon size={15} /> : <Sun size={15} />, dark ? 'Dunkelmodus' : 'Hellmodus', 'Tippen zum Wechseln', () => s.set({ theme: dark ? 'light' : 'dark' }))}
-        {tile(browserFull, <Maximize2 size={15} />, 'iPad-Vollbild', browserFull ? 'Aktiv' : 'Safari-Leisten ausblenden', () => void toggleBrowserFullscreen())}
-        {tile(false, <LayoutGrid size={15} />, 'Exposé', 'Alle Fenster zeigen', () => (useUI.getState().set({ exposeOpen: true }), useIsland.getState().setMode('compact')))}
+    <div className="flex flex-col gap-2" data-testid="island-quick">
+      <div className="flex gap-1.5">
+        {chip(s.wifiOn, s.wifiOn ? <Wifi size={15} /> : <WifiOff size={15} />, 'WLAN', () => s.set({ wifiOn: !s.wifiOn }))}
+        {chip(s.bluetoothOn, <Bluetooth size={15} />, 'Bluetooth', () => s.set({ bluetoothOn: !s.bluetoothOn }))}
+        {chip(s.doNotDisturb, <BellOff size={15} />, 'Nicht stören', () => s.set({ doNotDisturb: !s.doNotDisturb }))}
+        {chip(dark, dark ? <Moon size={15} /> : <Sun size={15} />, dark ? 'Dunkelmodus' : 'Hellmodus', () => s.set({ theme: dark ? 'light' : 'dark' }))}
+        {chip(s.focus !== 'normal', <span className="text-[14px]">{FOCUS_LABELS[s.focus].icon}</span>, `Fokus: ${FOCUS_LABELS[s.focus].label}`, nextFocus)}
       </div>
-      <div className="card p-2">
-        <div className="mb-1.5 text-[11px] font-semibold">Fokus</div>
-        <div className="grid grid-cols-5 gap-1">
-          {(Object.keys(FOCUS_LABELS) as FocusMode[]).map((f) => (
-            <button key={f} title={FOCUS_LABELS[f].description} className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium ${s.focus === f ? 'bg-[var(--accent)] text-white' : 'bg-[var(--input-bg)]'}`} onClick={() => setFocus(f)}>
-              <span className="text-[15px]">{FOCUS_LABELS[f].icon}</span>
-              {FOCUS_LABELS[f].label}
+      <div className="flex items-center gap-2">
+        <SunMedium size={14} className="shrink-0 text-white/60" />
+        <input aria-label="Helligkeit" type="range" min={30} max={100} value={s.brightness} onChange={(e) => s.set({ brightness: Number(e.target.value) })} className="range flex-1" style={{ background: `linear-gradient(90deg, #fff ${((s.brightness - 30) / 70) * 100}%, rgba(255,255,255,.2) 0)` }} />
+        <Volume2 size={14} className="shrink-0 text-white/60" />
+        <input aria-label="Lautstärke" type="range" min={0} max={100} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} className="range flex-1" style={{ background: `linear-gradient(90deg, #fff ${s.volume}%, rgba(255,255,255,.2) 0)` }} />
+      </div>
+    </div>
+  );
+}
+
+function SummaryRow() {
+  const now = useNow(30_000);
+  const events = useCalendar((c) => c.events);
+  const reminders = useReminders((r) => r.items);
+  const unread = useNotifications((n) => n.items.filter((x) => !x.read).length);
+  const setMode = useIsland((i) => i.setMode);
+  const today = toDateKey(now);
+  const next = eventsOn(events, today).find((e) => e.allDay || e.end > now.toTimeString().slice(0, 5));
+  const due = reminders.filter((r) => !r.done && r.due && r.due.slice(0, 10) <= today).length;
+  const item = (label: string, onClick: () => void, testid?: string) => (
+    <button className="min-w-0 flex-1 truncate rounded-xl bg-white/10 px-2.5 py-1.5 text-left text-[11px] hover:bg-white/18" onClick={onClick} data-testid={testid}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex gap-1.5">
+      {item(next ? `📅 ${next.allDay ? '' : next.start + ' '}${next.title}` : '📅 Keine Termine mehr', () => (openApp('calendar'), setMode('compact')))}
+      {item(`☑︎ ${due} fällig`, () => (openApp('reminders', { list: 'today' }), setMode('compact')))}
+      {item(`🔔 ${unread}`, () => (useUI.getState().set({ notificationCenterOpen: true }), setMode('compact')), 'island-notif')}
+    </div>
+  );
+}
+
+/** Global search inside the island (swipe down). */
+function IslandSearch() {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const setMode = useIsland((i) => i.setMode);
+  const close = useCallback(() => setMode('compact'), [setMode]);
+  const results = useGlobalSearch(q, close);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => inputRef.current?.focus(), 120);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => setSel(0), [q]);
+  return (
+    <div className="flex flex-col p-2.5" onClick={(e) => e.stopPropagation()} data-island-scroll>
+      <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3">
+        <Search size={16} className="shrink-0 text-white/60" />
+        <input
+          ref={inputRef}
+          aria-label="Suche in Aurora OS"
+          placeholder="Apps, Dateien, Kontakte, Aktionen …"
+          className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-white/40"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') close();
+            if (e.key === 'ArrowDown') (e.preventDefault(), setSel((v) => Math.min(results.length - 1, v + 1)));
+            if (e.key === 'ArrowUp') (e.preventDefault(), setSel((v) => Math.max(0, v - 1)));
+            if (e.key === 'Enter') results[sel]?.run();
+          }}
+        />
+        {q && (
+          <button aria-label="Suchtext löschen" className="text-white/50" onClick={() => setQ('')}>
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      {!q && (
+        <div className="flex flex-wrap gap-1.5 px-1 pt-2.5">
+          {['Notizen', 'Einstellungen', 'Dunkelmodus', '5 min', 'Rechner'].map((x) => (
+            <button key={x} className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80 hover:bg-white/20" onClick={() => setQ(x)}>
+              {x}
             </button>
           ))}
         </div>
-        <div className="muted mt-1 text-[10px]">{FOCUS_LABELS[s.focus].description}</div>
-      </div>
-      <div className="card flex flex-col gap-2 p-2">
-        <label className="flex items-center gap-2 text-[11px]">
-          <SunMedium size={14} className="muted" />
-          <input aria-label="Helligkeit" type="range" min={30} max={100} value={s.brightness} onChange={(e) => s.set({ brightness: Number(e.target.value) })} className="range flex-1" style={{ background: `linear-gradient(90deg, var(--accent) ${((s.brightness - 30) / 70) * 100}%, var(--border-strong) 0)` }} />
-        </label>
-        <label className="flex items-center gap-2 text-[11px]">
-          <Volume2 size={14} className="muted" />
-          <input aria-label="Lautstärke" type="range" min={0} max={100} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} className="range flex-1" style={{ background: `linear-gradient(90deg, var(--accent) ${s.volume}%, var(--border-strong) 0)` }} />
-        </label>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-[11px]">
-          <BatteryGlyph level={battery.level} charging={battery.charging} /> {Math.round(battery.level * 100)} % {battery.charging ? '· lädt' : ''} {battery.simulated ? '(simuliert)' : ''}
-        </span>
-        <div className="flex gap-1">
-          <button className="btn !h-9" onClick={() => (useUI.getState().set({ controlCenterOpen: true }), useIsland.getState().setMode('compact'))}>
-            Kontrollzentrum
-          </button>
-          <button className="btn !h-9" onClick={() => (openApp('settings', { pane: 'island' }), useIsland.getState().setMode('compact'))}>
-            <Settings2 size={12} />
-          </button>
+      )}
+      {results.length > 0 && (
+        <div className="scroll mt-1.5 max-h-[min(52vh,420px)]" data-testid="island-search-results">
+          {results.map((r, i) => (
+            <motion.div key={r.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.025 }}>
+              {(i === 0 || results[i - 1].section !== r.section) && <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wide text-white/45">{r.section}</div>}
+              <button className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left ${i === sel ? 'bg-white/18' : 'hover:bg-white/10'}`} onMouseEnter={() => setSel(i)} onClick={r.run}>
+                <span className="flex w-7 shrink-0 justify-center">{r.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{r.title}</span>
+                  {r.subtitle && <span className="block truncate text-[11px] text-white/50">{r.subtitle}</span>}
+                </span>
+              </button>
+            </motion.div>
+          ))}
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -697,7 +551,15 @@ export function DynamicIsland() {
   const assistantPhase = useAssistant((s) => s.phase);
   const assistantSpeaking = useAssistant((s) => s.speaking);
   const pressedForAssistant = useRef(false);
-  const clickTimer = useRef<number | undefined>(undefined);
+  const holdShowTimer = useRef<number | undefined>(undefined);
+  const touchTarget = useRef<HTMLElement | null>(null);
+  const [holding, setHolding] = useState(false);
+  const motionOn = useMotion();
+  const cancelHold = () => {
+    clearTimeout(pressTimer.current);
+    clearTimeout(holdShowTimer.current);
+    setHolding(false);
+  };
   const hoverTimer = useRef<number | undefined>(undefined);
   const pressTimer = useRef<number | undefined>(undefined);
   const touchStartY = useRef(0);
@@ -719,20 +581,24 @@ export function DynamicIsland() {
       // (scroll / pull-to-refresh / visual-viewport pan), which would stop further touchmove events.
       if (Math.abs(dy) > Math.abs(dx) && e.cancelable) e.preventDefault();
       if (swiped.current) return;
-      if (Math.abs(dy) > 8) clearTimeout(pressTimer.current);
+      if (Math.abs(dy) > 10 || Math.abs(dx) > 10) cancelHold();
       if (useAssistant.getState().open) {
-        if (dy < -28) {
+        if (dy < -40) {
           swiped.current = true;
           useAssistant.getState().hide();
         }
         return;
       }
-      if (dy > 28) {
+      const m = useIsland.getState().mode;
+      // a swipe inside a scrolled list belongs to the list, not to the island
+      const scroller = touchTarget.current?.closest('.scroll') as HTMLElement | null;
+      if (dy > 40 && (m === 'compact' || m === 'peek')) {
+        // swipe down: global search
         swiped.current = true;
         longPressed.current = true; // suppress the click that may follow
-        const m = useIsland.getState().mode;
-        useIsland.getState().setMode(m === 'compact' || m === 'peek' ? 'interactive' : 'full');
-      } else if (dy < -28) {
+        useIsland.getState().setMode('search');
+      } else if (dy < -40 && m !== 'compact' && !(scroller && scroller.scrollTop > 0)) {
+        // swipe up: close
         swiped.current = true;
         longPressed.current = true;
         useIsland.getState().setMode('compact');
@@ -741,6 +607,8 @@ export function DynamicIsland() {
     const onEnd = () => {
       tracking.current = false;
       clearTimeout(pressTimer.current);
+      clearTimeout(holdShowTimer.current);
+      setHolding(false);
     };
     window.addEventListener('touchmove', onMove, { passive: false });
     window.addEventListener('touchend', onEnd, { passive: true });
@@ -789,6 +657,30 @@ export function DynamicIsland() {
     };
   }, [mode, setMode]);
 
+  // Short HUDs for system changes made outside the island (control center, keys, Aurora …)
+  useEffect(
+    () =>
+      useSettings.subscribe((s, p) => {
+        const isl = useIsland.getState();
+        if (isl.mode !== 'compact') return; // the open island already shows the change
+        if (s.volume !== p.volume) isl.hud({ hud: 'volume', value: s.volume, label: 'Lautstärke' });
+        else if (s.brightness !== p.brightness) isl.hud({ hud: 'brightness', value: Math.round(((s.brightness - 30) / 70) * 100), label: 'Helligkeit' });
+        else if (s.doNotDisturb !== p.doNotDisturb) isl.hud({ hud: 'dnd', on: s.doNotDisturb, label: 'Nicht stören' });
+        else if (s.focus !== p.focus) isl.hud({ hud: 'focus', on: s.focus !== 'normal', label: focusLabel(s.focus) });
+        else if (s.wifiOn !== p.wifiOn) isl.hud({ hud: 'wifi', on: s.wifiOn, label: 'WLAN' });
+        else if (s.bluetoothOn !== p.bluetoothOn) isl.hud({ hud: 'bluetooth', on: s.bluetoothOn, label: 'Bluetooth' });
+        else if (s.theme !== p.theme) isl.hud({ hud: 'theme', on: s.theme === 'dark', label: s.theme === 'dark' ? 'Dunkelmodus' : s.theme === 'light' ? 'Hellmodus' : 'Automatisch' });
+      }),
+    [],
+  );
+  // plugging in: charging animation
+  const battery = useBattery();
+  const wasCharging = useRef(battery.charging);
+  useEffect(() => {
+    if (battery.charging && !wasCharging.current) useIsland.getState().hud({ hud: 'charging', value: Math.round(battery.level * 100), label: 'Lädt' });
+    wasCharging.current = battery.charging;
+  }, [battery.charging, battery.level]);
+
   // A finished selected activity hands over to the next one automatically
   useEffect(() => {
     if (selectedId && !acts[selectedId]) select(null);
@@ -813,7 +705,7 @@ export function DynamicIsland() {
         <AssistantPanel />
       </div>
     );
-  } else if (mode === 'interactive') {
+  } else if (mode === 'interactive' || mode === 'full') {
     w = Math.min(390, maxW);
     h = panelH || 200;
     radius = 30;
@@ -823,12 +715,16 @@ export function DynamicIsland() {
         <InteractivePanel list={list} primary={primary} />
       </div>
     );
-  } else if (mode === 'full') {
-    w = Math.min(330, maxW);
-    h = H + 6;
-    radius = (H + 6) / 2;
-    key = 'full-head';
-    content = <FullHeader />;
+  } else if (mode === 'search') {
+    w = Math.min(460, maxW);
+    h = panelH || 64;
+    radius = 30;
+    key = 'search';
+    content = (
+      <div ref={panelRef}>
+        <IslandSearch />
+      </div>
+    );
   } else if (assistantPhase === 'answering' && assistantSpeaking) {
     // panel closed but still speaking: small orb pill, tap reopens
     w = Math.round(150 * scale);
@@ -840,7 +736,7 @@ export function DynamicIsland() {
       </div>
     );
   } else if (showTransient) {
-    const dims: Record<IslandTransient['kind'], [number, number]> = { launch: [250, 40], close: [230, 40], notification: [380, 74], system: [300, 48], game: [320, 56] };
+    const dims: Record<IslandTransient['kind'], [number, number]> = { launch: [250, 40], close: [230, 40], notification: [380, 74], system: [300, 48], game: [320, 56], lock: [190, 38], hud: [250, 38] };
     [w, h] = dims[current.kind];
     w = Math.min(w * scale, maxW);
     h = h * scale;
@@ -885,6 +781,7 @@ export function DynamicIsland() {
   }
 
   /* ---- interaction ---- */
+  // Tap reacts at once: a message opens its app, otherwise the island opens / closes.
   const onClick = () => {
     if (longPressed.current) return;
     if (assistantOpen) return;
@@ -892,26 +789,19 @@ export function DynamicIsland() {
       useAssistant.getState().show();
       return;
     }
-    clearTimeout(clickTimer.current);
-    clickTimer.current = window.setTimeout(() => {
-      if (showTransient && current.kind === 'notification' && current.appId) {
-        openApp(current.appId);
-        useIsland.getState().next();
-        return;
-      }
-      if (showTransient && current.kind === 'game') {
-        openApp(current.appId ?? 'quest');
-        useIsland.getState().next();
-        return;
-      }
-      setMode(mode === 'interactive' ? 'compact' : 'interactive');
-    }, 230);
+    if (showTransient && current.kind === 'notification' && current.appId) {
+      openApp(current.appId);
+      useIsland.getState().next();
+      return;
+    }
+    if (showTransient && current.kind === 'game') {
+      openApp(current.appId ?? 'quest');
+      useIsland.getState().next();
+      return;
+    }
+    setMode(mode === 'compact' || mode === 'peek' ? 'interactive' : 'compact');
   };
-  const onDouble = () => {
-    if (assistantOpen) return;
-    clearTimeout(clickTimer.current);
-    setMode(mode === 'full' ? 'compact' : 'full');
-  };
+  const celebrate = showTransient && ((current.kind === 'game' && /🏆|🏁|🎉|⭐|🔥/u.test(current.icon)) || (current.kind === 'system' && ['🏆', '🎉'].includes(current.icon)));
 
   return (
     <motion.div
@@ -938,12 +828,14 @@ export function DynamicIsland() {
           }}
           initial={false}
           animate={{ width: w, height: h, borderRadius: radius }}
-          transition={spring}
+          // messages arrive with a little bounce (jelly), everything else with the normal spring
+          transition={showTransient && motionOn && current.kind !== 'hud' ? { type: 'spring', stiffness: 420, damping: 17, mass: 0.9 } : spring}
           onClick={onClick}
-          onDoubleClick={onDouble}
+          whileTap={mode === 'compact' || mode === 'peek' ? { scale: 0.96 } : undefined}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter') onClick();
-            if (e.key === ' ') (e.preventDefault(), onDouble());
+            if (e.key === ' ' || e.key === 'ArrowDown') (e.preventDefault(), setMode('search'));
           }}
           onMouseEnter={() => {
             if (!island.hoverPeek || mode !== 'compact') return;
@@ -958,9 +850,11 @@ export function DynamicIsland() {
             longPressed.current = false;
             touchStartY.current = e.touches[0].clientY;
             touchStartX.current = e.touches[0].clientX;
+            touchTarget.current = e.target as HTMLElement;
             swiped.current = false;
             tracking.current = true;
-            if (assistantOpen) return;
+            // holding is only for the closed island – no accidental Aurora while using the open panel
+            if (assistantOpen || (mode !== 'compact' && mode !== 'peek')) return;
             // the touched node is replaced when the island morphs; its touchend still fires on it (detached),
             // so listen right there – the release is the user gesture the microphone needs
             const target = e.target as HTMLElement;
@@ -974,20 +868,23 @@ export function DynamicIsland() {
             };
             target.addEventListener('touchend', release, { once: true });
             window.addEventListener('touchend', release, { capture: true, once: true });
+            // the ring appears a moment after touching, so a normal tap shows nothing
+            holdShowTimer.current = window.setTimeout(() => setHolding(true), 160);
             pressTimer.current = window.setTimeout(() => {
-              // long-press = voice assistant (like holding the side button); full view stays on double-tap / pull-down
+              // long-press (until the ring is full) = voice assistant, like holding the side button
               longPressed.current = true;
               pressedForAssistant.current = true;
+              setHolding(false);
               setMode('compact');
               useAssistant.getState().show();
-            }, 500);
+            }, 650);
           }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={key}
               className="absolute inset-x-0 top-0"
-              style={{ height: mode === 'interactive' || assistantOpen ? 'auto' : '100%' }}
+              style={{ height: mode === 'interactive' || mode === 'search' || assistantOpen ? 'auto' : '100%' }}
               initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transition: { delay: 0.06, duration: 0.2 } }}
               exit={{ opacity: 0, scale: 0.97, filter: 'blur(4px)', transition: { duration: 0.1 } }}
@@ -995,6 +892,8 @@ export function DynamicIsland() {
               {content}
             </motion.div>
           </AnimatePresence>
+          {key === 'idle' && <Sheen />}
+          {holding && <HoldRing ms={490} />}
         </motion.div>
 
         {/* Secondary activities as detached bubbles – tap to switch */}
@@ -1018,7 +917,7 @@ export function DynamicIsland() {
                   aria-label="Alle Aktivitäten"
                   className="flex items-center justify-center rounded-full bg-black px-2 text-[11px] font-bold text-white shadow-md"
                   style={{ height: H }}
-                  onClick={(e) => (e.stopPropagation(), setMode('full'))}
+                  onClick={(e) => (e.stopPropagation(), setMode('interactive'))}
                 >
                   +{secondary.length - (mobile ? 1 : 2)}
                 </button>
@@ -1028,21 +927,8 @@ export function DynamicIsland() {
         </AnimatePresence>
       </div>
 
-      {/* Full view: liquid-glass sheet below the island */}
-      <AnimatePresence>
-        {mode === 'full' && !assistantOpen && (
-          <motion.div
-            className="glass mt-2 w-[min(460px,calc(100vw-16px))] overflow-hidden rounded-[26px] text-[var(--text)] shadow-[0_30px_80px_rgba(0,0,0,.4)]"
-            style={{ transformOrigin: 'top center' }}
-            initial={{ opacity: 0, scaleY: 0.6, scaleX: 0.8, y: -20 }}
-            animate={{ opacity: 1, scaleY: 1, scaleX: 1, y: 0 }}
-            exit={{ opacity: 0, scaleY: 0.7, scaleX: 0.85, y: -16, transition: { duration: 0.15 } }}
-            transition={spring}
-          >
-            <FullView list={list} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* celebration under the island (achievements, level done) */}
+      {celebrate && <Confetti key={current.id} seed={current.id} />}
       {focus !== 'normal' && mode === 'compact' && !showTransient && (
         <span className="sr-only">Fokus {FOCUS_LABELS[focus].label} aktiv</span>
       )}
