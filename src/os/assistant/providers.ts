@@ -30,3 +30,43 @@ export const PROVIDERS: Provider[] = [
 ];
 
 export const providerById = (id: ProviderId) => PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0];
+
+/** Recognise the provider from the key's fixed prefix (the key itself holds no model). */
+export function detectProvider(key: string): ProviderId | null {
+  const k = key.trim();
+  if (k.startsWith('sk-ant-')) return 'anthropic';
+  if (k.startsWith('sk-or-')) return 'openrouter';
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('sk-')) return 'openai';
+  return null;
+}
+
+/** Preferred models per provider, best first; the first one the key can use is taken. */
+const PREFERRED: Partial<Record<ProviderId, RegExp[]>> = {
+  openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini/, /^gpt-4o$/, /^gpt-[45].*mini/, /^gpt-/],
+  gemini: [/^gemini-2\.0-flash$/, /^gemini-[\d.]+-flash$/, /^gemini-.*flash(?!.*(image|tts|audio|live))/, /^gemini-/],
+  mistral: [/^mistral-small-latest$/, /^mistral-medium-latest$/, /^mistral-large-latest$/, /^mistral-/],
+  groq: [/^llama-3\.3-70b-versatile$/, /^llama-3\.\d+-70b/, /^llama/, /./],
+  openrouter: [/^openai\/gpt-4o-mini$/, /^openai\/gpt-/, /./],
+  custom: [/./],
+};
+const NOT_CHAT = /embed|whisper|tts|dall-e|image|audio|moderation|realtime|transcribe|search|vision-preview|guard/i;
+
+/** Ask the provider which models this key may use (OpenAI-compatible GET /models). */
+export async function listModels(base: string, key: string, signal?: AbortSignal): Promise<string[]> {
+  const res = await fetch(`${base.replace(/\/+$/, '')}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal });
+  if (!res.ok) throw new Error(String(res.status));
+  const j = await res.json();
+  const ids: string[] = (j?.data ?? j?.models ?? []).map((m: { id?: string; name?: string }) => String(m.id ?? m.name ?? '').replace(/^models\//, '')).filter(Boolean);
+  return ids.filter((id) => !NOT_CHAT.test(id)).sort();
+}
+
+/** Pick the most suitable model from what the key offers. */
+export function pickModel(provider: ProviderId, available: string[]): string | null {
+  for (const re of PREFERRED[provider] ?? [/./]) {
+    const hit = available.find((m) => re.test(m));
+    if (hit) return hit;
+  }
+  return available[0] ?? null;
+}
