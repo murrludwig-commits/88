@@ -42,7 +42,7 @@ import { Mic } from 'lucide-react';
 import { useStages } from '../../stores/stages';
 import { useAssistant, usePrefs } from '../../stores/assistant';
 import { saveAiAccess, hasStoredApiKey, forgetApiKey, loadAiAccess, maskKey, type AiAccess } from '../../os/secret';
-import { PROVIDERS, providerById, type ProviderId } from '../../os/assistant/providers';
+import { PROVIDERS, providerById, detectProvider, listModels, pickModel, type ProviderId } from '../../os/assistant/providers';
 import { askPlain } from '../../os/assistant/brain';
 import { canListen, speak, prepareVoice } from '../../os/assistant/voice';
 
@@ -968,6 +968,16 @@ function AssistantPane() {
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [test, setTest] = useState<{ state: 'idle' | 'running' | 'ok' | 'error'; text: string }>({ state: 'idle', text: '' });
+  const [detected, setDetected] = useState<string | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [chooseModel, setChooseModel] = useState(false);
+  // "selbst wählen": load the models the stored key may use
+  useEffect(() => {
+    if (!chooseModel || models.length || provider === 'anthropic' || provider === 'custom') return;
+    const k = key.trim() || (current?.provider === provider ? current.key : '');
+    if (!k) return;
+    listModels(providerById(provider).baseUrl, k, AbortSignal.timeout(8000)).then(setModels).catch(() => undefined);
+  }, [chooseModel, provider, current, key, models.length]);
   const prov = providerById(provider);
   const reload = async () => {
     const a = await loadAiAccess();
@@ -996,17 +1006,30 @@ function AssistantPane() {
     } else if (prov.keyPattern && !prov.keyPattern.test(k)) {
       if (!(await dialogs.confirm(`Das sieht nicht nach einem ${prov.name}-Schlüssel aus`, { message: `Erwartet wird etwa „${prov.keyHint}“. Trotzdem speichern?`, confirmLabel: 'Trotzdem speichern' }))) return;
     }
+    let chosen = model.trim();
+    if (provider !== 'anthropic' && provider !== 'custom' && !chosen) {
+      // the key holds no model – ask the provider which ones this key may use and take a good one
+      try {
+        const avail = await listModels(prov.baseUrl, k, AbortSignal.timeout(8000));
+        setModels(avail);
+        chosen = (avail.includes(prov.defaultModel) ? prov.defaultModel : pickModel(provider, avail)) ?? '';
+      } catch {
+        chosen = ''; // list not reachable: the provider's default is used
+      }
+    }
     const access: AiAccess = {
       provider,
       key: k,
-      ...(provider !== 'anthropic' && model.trim() ? { model: model.trim() } : {}),
+      ...(provider !== 'anthropic' && chosen ? { model: chosen } : {}),
       ...(provider === 'custom' ? { baseUrl: baseUrl.trim() } : {}),
     };
     await saveAiAccess(access, remember);
     setKey('');
     setTest({ state: 'idle', text: '' });
     await reload();
-    notify({ title: `${prov.name} eingerichtet`, body: remember ? 'Verschlüsselt auf diesem Gerät gespeichert' : 'Nur für diese Sitzung', appId: 'settings' });
+    setChooseModel(false);
+    setDetected(null);
+    notify({ title: `${prov.name} eingerichtet`, body: `${chosen ? `Modell ${chosen} · ` : ''}${remember ? 'verschlüsselt gespeichert' : 'nur für diese Sitzung'}`, appId: 'settings' });
   };
   const runTest = async () => {
     setTest({ state: 'running', text: 'Verbindung wird geprüft …' });
@@ -1083,14 +1106,42 @@ function AssistantPane() {
               placeholder={current?.provider === provider ? 'Neuer Schlüssel (leer lassen = alten behalten)' : prov.keyHint}
               aria-label="API-Schlüssel"
               value={key}
-              onChange={(e) => setKey(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setKey(v);
+                // the key's prefix tells the provider – switch to it automatically
+                const d = detectProvider(v);
+                if (d && d !== provider) {
+                  setProvider(d);
+                  setModel('');
+                  setBaseUrl('');
+                  setModels([]);
+                }
+                setDetected(d ? providerById(d).name : null);
+              }}
             />
             {provider === 'custom' && (
               <input className="input" placeholder="Adresse, z. B. http://192.168.1.20:11434/v1" aria-label="Adresse des Anbieters" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoCapitalize="off" spellCheck={false} />
             )}
-            {provider !== 'anthropic' && (
-              <input className="input" placeholder={prov.defaultModel ? `Modell (Standard: ${prov.defaultModel})` : 'Modell, z. B. llama3.2'} aria-label="Modell" value={model} onChange={(e) => setModel(e.target.value)} autoCapitalize="off" spellCheck={false} />
-            )}
+            {detected && key.trim() && <div className="px-1 text-[12px] text-[#248a3d]" data-testid="ai-detected">✓ Erkannt: {detected}-Schlüssel</div>}
+            {provider === 'custom' ? (
+              <input className="input" placeholder="Modell, z. B. llama3.2" aria-label="Modell" value={model} onChange={(e) => setModel(e.target.value)} autoCapitalize="off" spellCheck={false} />
+            ) : provider !== 'anthropic' && (chooseModel ? (
+              models.length ? (
+                <select className="input" aria-label="Modell" value={model} onChange={(e) => setModel(e.target.value)}>
+                  <option value="">Automatisch (empfohlen)</option>
+                  {models.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              ) : (
+                <input className="input" placeholder={`Modell (leer = automatisch, z. B. ${prov.defaultModel})`} aria-label="Modell" value={model} onChange={(e) => setModel(e.target.value)} autoCapitalize="off" spellCheck={false} />
+              )
+            ) : (
+              <button className="self-start px-1 text-[12px] text-[var(--accent)]" onClick={() => setChooseModel(true)}>
+                Modell: {model || (current?.provider === provider && current.model) || 'wird automatisch gewählt'} · selbst wählen
+              </button>
+            ))}
             <div className="flex items-center justify-between gap-2">
               <div className="segmented">
                 <button className={remember ? 'on' : ''} onClick={() => setRemember(true)}>Verschlüsselt speichern</button>
