@@ -357,7 +357,7 @@ async function compatRequest(a: AiAccess, messages: CompatMessage[], tools: unkn
         : res.status === 404
           ? `Das Modell „${model}“ gibt es bei ${p.name} nicht (mehr). Trag in den Einstellungen ein anderes ein.`
           : res.status === 429
-            ? 'Gerade kommen zu viele Anfragen, oder das Guthaben ist aufgebraucht. Versuch es später noch einmal.'
+            ? `${p.name} lässt gerade keine Anfrage zu (429)${detail ? ` und meldet: „${detail}“` : ' – Kontingent oder Guthaben prüfen.'}`
             : `${p.name} meldet einen Fehler (${res.status}).${detail ? ' ' + detail : ''}`;
     throw new AssistantError(String(res.status), text);
   }
@@ -406,12 +406,18 @@ const geminiMessage = (e: GeminiError) => {
   const m = e.message;
   if (e.status === 400 && /api key|API_KEY/i.test(m)) return 'Google lehnt den Schlüssel ab. Prüf ihn in den Einstellungen (neue Schlüssel beginnen mit „AQ.“).';
   if (e.status === 401 || e.status === 403) return `Google lehnt den Schlüssel ab${m ? `: ${m.slice(0, 140)}` : '.'}`;
-  if (e.status === 429) return 'Das Kontingent von Google ist gerade aufgebraucht. Versuch es in einer Minute noch einmal.';
+  if (e.status === 429)
+    return `Google lässt gerade keine Anfrage zu (429)${m ? ` und meldet: „${m.slice(0, 260)}“` : '.'} Häufige Ursache: Das Modell hat in der kostenlosen Stufe kein Kontingent (Limit 0) – prüfe in AI Studio unter „Usage“ / „Rate limits“, welche Modelle dein Projekt nutzen darf.`;
   if (e.status === 0) return 'Google Gemini ist nicht erreichbar. Bist du online?';
   return `Google Gemini meldet einen Fehler (${e.status})${m ? `: ${m.slice(0, 160)}` : ''}`;
 };
-/** the model does not exist (any more) or cannot be used with this key → try another one */
-const modelGone = (e: unknown) => e instanceof GeminiError && (e.status === 404 || (e.status === 400 && /model|not found|not supported|deprecated|no longer/i.test(e.message) && !/api key/i.test(e.message)));
+/**
+ * Worth trying another model: the model is gone or not usable with this key (404/400), its quota is
+ * used up or 0 in the free tier (429 – quotas are per model), or it is overloaded right now (503).
+ */
+const tryOther = (e: unknown) =>
+  e instanceof GeminiError &&
+  (e.status === 404 || e.status === 429 || e.status === 503 || (e.status === 400 && /model|not found|not supported|deprecated|no longer/i.test(e.message) && !/api key/i.test(e.message)));
 
 /**
  * Run a request with a working Gemini model: the stored one first; if Google says it is gone,
@@ -419,6 +425,10 @@ const modelGone = (e: unknown) => e instanceof GeminiError && (e.status === 404 
  */
 async function withGeminiModel<T>(access: AiAccess, run: (model: string) => Promise<T>): Promise<T> {
   const tried = new Set<string>();
+  let lastError: GeminiError | null = null;
+  const fail = (e: unknown): never => {
+    throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
+  };
   const attempt = async (model: string): Promise<T> => {
     tried.add(model);
     const out = await run(model);
@@ -431,21 +441,26 @@ async function withGeminiModel<T>(access: AiAccess, run: (model: string) => Prom
   try {
     if (access.model) return await attempt(access.model);
   } catch (e) {
-    if (!modelGone(e)) throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
+    if (!tryOther(e)) fail(e);
+    lastError = e as GeminiError;
   }
   let models: string[];
   try {
     models = await listGeminiModels(access.key);
   } catch (e) {
-    throw new AssistantError('models', e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
+    return fail(lastError ?? e);
   }
-  for (const m of models.filter((x) => !tried.has(x)).slice(0, 5)) {
+  // quotas are per model: when one is exhausted (or 0 in the free tier), the next one often works
+  for (const m of models.filter((x) => !tried.has(x)).slice(0, 8)) {
     try {
       return await attempt(m);
     } catch (e) {
-      if (!modelGone(e)) throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar.');
+      if (!tryOther(e)) fail(e);
+      // keep the most telling error: a quota message beats "not found"
+      if (!lastError || (e as GeminiError).status === 429) lastError = e as GeminiError;
     }
   }
+  if (lastError) fail(lastError);
   throw new AssistantError('404', 'Google bietet für diesen Schlüssel gerade kein passendes Gemini-Modell an.');
 }
 
