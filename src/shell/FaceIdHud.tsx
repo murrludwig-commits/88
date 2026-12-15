@@ -21,7 +21,7 @@ const POINTS = (() => {
  * Success: the points collapse into a ring that fills green and a check mark is drawn.
  * Failure: the cloud turns red and shakes.
  */
-export function FaceIdHud({ state, size = 168, label }: { state: HudState; size?: number; label?: string }) {
+export function FaceIdHud({ state, size = 168, label, bare }: { state: HudState; size?: number; label?: string; /** no own frame – shown inside the island */ bare?: boolean }) {
   const [angle, setAngle] = useState(0);
   const shake = useAnimationControls();
   const raf = useRef(0);
@@ -64,7 +64,7 @@ export function FaceIdHud({ state, size = 168, label }: { state: HudState; size?
     >
       <motion.div
         className="relative overflow-hidden rounded-[22%] shadow-[0_20px_60px_rgba(0,0,0,.45)]"
-        style={{ width: size, height: size, background: 'rgba(28,28,32,.62)', backdropFilter: 'blur(24px) saturate(1.4)', WebkitBackdropFilter: 'blur(24px) saturate(1.4)' }}
+        style={bare ? { width: size, height: size, boxShadow: 'none' } : { width: size, height: size, background: 'rgba(28,28,32,.62)', backdropFilter: 'blur(24px) saturate(1.4)', WebkitBackdropFilter: 'blur(24px) saturate(1.4)' }}
         initial={{ scale: 0.7, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 320, damping: 24 }}

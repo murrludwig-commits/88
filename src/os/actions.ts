@@ -46,6 +46,7 @@ export async function emptyTrash() {
 
 export function lockScreen() {
   useUI.getState().closeAllOverlays();
+  useUI.getState().set({ manualLock: true });
   useUI.getState().setPhase('locked');
 }
 

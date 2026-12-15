@@ -15,6 +15,8 @@ export type SessionPhase = 'boot' | 'locked' | 'desktop' | 'shutdown';
 
 interface UIState {
   phase: SessionPhase;
+  /** the user locked by hand: Face ID waits for a touch instead of starting by itself */
+  manualLock: boolean;
   launchpadOpen: boolean;
   spotlightOpen: boolean;
   notificationCenterOpen: boolean;
@@ -35,6 +37,7 @@ interface UIState {
 
 export const useUI = create<UIState>()((set) => ({
   // after switching accounts the page reloads straight to the new account's lock screen
+  manualLock: false,
   phase: (() => {
     try {
       if (sessionStorage.getItem('aurora.skipBoot')) {
