@@ -38,6 +38,7 @@ export function LockScreen() {
   const unlock = (via?: 'face') => {
     if (leaving) return;
     const done = () => {
+      useUI.getState().set({ manualLock: false });
       useUI.getState().setPhase('desktop');
       islandPush({ kind: 'system', icon: via === 'face' ? '🙂' : '🔓', title: `Willkommen, ${user.name}`, body: via === 'face' ? 'Mit Face ID entsperrt' : 'Entsperrt' });
     };
@@ -113,16 +114,29 @@ export function LockScreen() {
     }
   };
 
-  // start scanning as soon as the lock screen appears (like raising an iPad)
+  /*
+   * Face ID starts by itself when Aurora OS is opened or the iPad comes back to it (like raising
+   * an iPhone). After locking by hand it waits for a touch – otherwise it would unlock again at once.
+   */
   useEffect(() => {
-    if (!faceOn) return;
-    const t = setTimeout(() => void scanFace(), 500);
+    if (!faceOn && !demoFace) return;
+    const t = useUI.getState().manualLock ? undefined : setTimeout(() => void scanFace(), 700);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      useUI.getState().set({ manualLock: false });
+      setTimeout(() => void scanFace(), 300);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearTimeout(t);
+      document.removeEventListener('visibilitychange', onVisible);
       faceRun.current = false;
       stopCamera(faceStream.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** the Face ID scan is shown up in the island */
+  const faceShown = face !== 'idle' && !entering && !leaving;
 
   const tryPin = async (value: string) => {
     if (!user.salt || checking) return;
@@ -207,23 +221,48 @@ export function LockScreen() {
         style={{ height: 28, boxShadow: '0 2px 8px rgba(0,0,0,.3), inset 0 0 0 .5px rgba(255,255,255,.08)' }}
         initial={{ width: 126, borderRadius: 14 }}
         animate={
-          leaving
+          faceShown
+            ? { width: 124, height: 124, borderRadius: 40, x: 0 }
+            : leaving
             ? { width: 170, height: 34, borderRadius: 17 }
             : error
               ? { width: 126, x: [0, -9, 8, -6, 4, 0] }
               : { width: entering ? 150 : 126, height: 28, borderRadius: 14, x: 0 }
         }
-        transition={error ? { duration: 0.45 } : { type: 'spring', stiffness: 420, damping: 22 }}
+        transition={error ? { duration: 0.45 } : { type: 'spring', stiffness: 380, damping: 24 }}
         data-testid="lock-island"
-        aria-label={leaving ? 'Entsperrt' : 'Gesperrt'}
+        aria-label={faceShown ? 'Face ID' : leaving ? 'Entsperrt' : 'Gesperrt'}
       >
+        {faceShown ? (
+          <motion.div initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }}>
+            <FaceIdHud state={face === 'success' ? 'success' : face === 'fail' ? 'fail' : 'scanning'} size={112} bare />
+          </motion.div>
+        ) : (
+        <>
         <Padlock open={leaving} size={leaving ? 18 : 15} color={leaving ? '#30d158' : error ? '#ff453a' : '#fff'} animateFrom={!leaving} />
         {(entering || leaving) && (
           <motion.span className="text-[11px] font-semibold" style={{ color: leaving ? '#30d158' : '#fff' }} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }}>
             {leaving ? 'Entsperrt' : 'Code'}
           </motion.span>
         )}
+        </>
+        )}
       </motion.div>
+      {/* short Face ID status under the island */}
+      <AnimatePresence>
+        {faceShown && faceMsg && (
+          <motion.div
+            key="face-msg"
+            className="absolute left-1/2 top-[134px] z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/45 px-3 py-1 text-[12px] font-medium backdrop-blur"
+            style={{ color: face === 'fail' ? '#ff6961' : face === 'success' ? '#30d158' : '#fff' }}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            {faceMsg}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="relative flex h-full flex-col items-center" onClick={onSurface}>
         <motion.div
@@ -325,7 +364,7 @@ export function LockScreen() {
           animate={leaving ? { y: 140, opacity: 0, scale: 0.8 } : { y: 0, opacity: 1, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.55, 0, 0.3, 1] }}
         >
-          {(faceOn || demoFace) && !entering && (
+          {(faceOn || demoFace) && !entering && !faceShown && (
             <button
               aria-label="Mit Face ID entsperren"
               className="mb-3 flex flex-col items-center gap-2"
@@ -360,20 +399,6 @@ export function LockScreen() {
       {/* other accounts on this iPad – tap to switch */}
       {!leaving && <AccountPicker />}
 
-      {/* Face ID HUD in the centre while scanning */}
-      <AnimatePresence>
-        {face !== 'idle' && !entering && !leaving && (
-          <motion.div
-            key="hud"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.1, transition: { duration: 0.2 } }}
-          >
-            <FaceIdHud state={face === 'success' ? 'success' : face === 'fail' ? 'fail' : 'scanning'} label={faceMsg} />
-          </motion.div>
-        )}
-      </AnimatePresence>
       <AnimatePresence>{leaving && <UnlockBurst />}</AnimatePresence>
     </motion.div>
   );
