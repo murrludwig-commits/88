@@ -418,3 +418,18 @@ button {
   0%, 60% { background: color-mix(in srgb, var(--accent) 18%, transparent); }
   100% { background: transparent; }
 }
+
+/* Dynamic Island: soft sheen every ~8 s (compositor only) */
+.island-sheen {
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.13), transparent);
+  transform: translateX(-120%);
+  animation: island-sheen 8.4s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes island-sheen {
+  0%, 83% { transform: translateX(-120%); }
+  100% { transform: translateX(400%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .island-sheen { animation: none; display: none; }
+}
