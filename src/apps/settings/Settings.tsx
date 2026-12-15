@@ -968,6 +968,9 @@ function AssistantPane() {
   const [provider, setProvider] = useState<ProviderId>('anthropic');
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
+  /** Gemini through the user's own server (server/gemini-proxy): the Google key stays there */
+  const [viaServer, setViaServer] = useState(false);
+  const geminiProxy = () => (provider === 'gemini' && viaServer ? baseUrl.trim() : undefined);
   const [test, setTest] = useState<{ state: 'idle' | 'running' | 'ok' | 'error'; text: string }>({ state: 'idle', text: '' });
   const [detected, setDetected] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -977,7 +980,7 @@ function AssistantPane() {
     if (!chooseModel || models.length || provider === 'anthropic' || provider === 'custom') return;
     const k = key.trim() || (current?.provider === provider ? current.key : '');
     if (!k) return;
-    (provider === 'gemini' ? listGeminiModels(k, AbortSignal.timeout(8000)) : listModels(providerById(provider).baseUrl, k, AbortSignal.timeout(8000))).then(setModels).catch(() => undefined);
+    (provider === 'gemini' ? listGeminiModels({ key: k, proxy: geminiProxy() }, AbortSignal.timeout(8000)) : listModels(providerById(provider).baseUrl, k, AbortSignal.timeout(8000))).then(setModels).catch(() => undefined);
   }, [chooseModel, provider, current, key, models.length]);
   const prov = providerById(provider);
   const reload = async () => {
@@ -987,6 +990,7 @@ function AssistantPane() {
       setProvider(a.provider);
       setModel(a.model ?? '');
       setBaseUrl(a.baseUrl ?? '');
+      setViaServer(a.provider === 'gemini' && !!a.baseUrl);
     }
     setStored(await hasStoredApiKey());
     await refresh();
@@ -1002,6 +1006,9 @@ function AssistantPane() {
     if (provider === 'custom') {
       if (!/^https?:\/\/\S+$/.test(baseUrl.trim())) return void (await dialogs.alert('Adresse fehlt', 'Gib die Adresse des Anbieters an, z. B. http://192.168.1.20:11434/v1 für Ollama.'));
       if (!model.trim()) return void (await dialogs.alert('Modell fehlt', 'Gib den Namen des Modells an, z. B. llama3.2.'));
+    } else if (provider === 'gemini' && viaServer) {
+      if (!/^https:\/\/\S+$/.test(baseUrl.trim())) return void (await dialogs.alert('Server-Adresse fehlt', 'Gib die Adresse deines Servers an, z. B. https://aurora-gemini.dein-name.workers.dev (Anleitung: server/gemini-proxy/README.md).'));
+      if (!k) return void (await dialogs.alert('Zugangscode fehlt', 'Gib den Zugangscode ein, den du beim Einrichten des Servers als AURORA_TOKEN festgelegt hast.'));
     } else if (!k) {
       return void (await dialogs.alert('Schlüssel fehlt', `Du bekommst ihn unter ${prov.getKey}.`));
     } else if (prov.keyPattern && !prov.keyPattern.test(k)) {
@@ -1013,7 +1020,7 @@ function AssistantPane() {
       try {
         if (provider === 'gemini') {
           // newest working Flash from Google's own list (models are retired often)
-          const avail = await listGeminiModels(k, AbortSignal.timeout(8000));
+          const avail = await listGeminiModels({ key: k, proxy: geminiProxy() }, AbortSignal.timeout(8000));
           setModels(avail);
           chosen = avail[0] ?? '';
         } else {
@@ -1029,7 +1036,7 @@ function AssistantPane() {
       provider,
       key: k,
       ...(provider !== 'anthropic' && chosen ? { model: chosen } : {}),
-      ...(provider === 'custom' ? { baseUrl: baseUrl.trim() } : {}),
+      ...(provider === 'custom' || (provider === 'gemini' && viaServer) ? { baseUrl: baseUrl.trim() } : {}),
     };
     await saveAiAccess(access, remember);
     setKey('');
@@ -1040,12 +1047,20 @@ function AssistantPane() {
     notify({ title: `${prov.name} eingerichtet`, body: `${chosen ? `Modell ${chosen} · ` : ''}${remember ? 'verschlüsselt gespeichert' : 'nur für diese Sitzung'}`, appId: 'settings' });
   };
   const runTest = async () => {
+    const t0 = Date.now();
     setTest({ state: 'running', text: 'Verbindung wird geprüft …' });
+    // show that something is happening; give up after 60 s at the latest
+    const tick = window.setInterval(() => setTest((t) => (t.state === 'running' ? { state: 'running', text: `Verbindung wird geprüft … ${Math.round((Date.now() - t0) / 1000)} s` } : t)), 1000);
+    const ctl = new AbortController();
+    const stop = window.setTimeout(() => ctl.abort(), 60_000);
     try {
-      const answer = await askPlain('Antworte nur mit dem Wort: Bereit');
-      setTest({ state: 'ok', text: `Verbindung klappt – Antwort: „${answer.slice(0, 60)}“` });
+      const answer = await askPlain('Antworte nur mit dem Wort: Bereit', ctl.signal);
+      setTest({ state: 'ok', text: `Verbindung klappt (${((Date.now() - t0) / 1000).toFixed(1)} s) – Antwort: „${answer.slice(0, 60)}“` });
     } catch (e) {
-      setTest({ state: 'error', text: (e as Error).message });
+      setTest({ state: 'error', text: ctl.signal.aborted ? 'Nach 60 Sekunden keine Antwort – die Verbindung zum Anbieter hängt. Bitte später noch einmal testen.' : (e as Error).message });
+    } finally {
+      clearInterval(tick);
+      clearTimeout(stop);
     }
   };
   const status =
@@ -1107,11 +1122,17 @@ function AssistantPane() {
                 </button>
               ))}
             </div>
+            {provider === 'gemini' && (
+              <div className="segmented" role="radiogroup" aria-label="Wo liegt der Google-Schlüssel?">
+                <button className={!viaServer ? 'on' : ''} onClick={() => (setViaServer(false), setBaseUrl(''), setModels([]))}>Schlüssel auf diesem iPad</button>
+                <button className={viaServer ? 'on' : ''} onClick={() => (setViaServer(true), setModels([]))}>Über meinen Server</button>
+              </div>
+            )}
             <input
               className="input"
               type="password"
               autoComplete="off"
-              placeholder={current?.provider === provider ? 'Neuer Schlüssel (leer lassen = alten behalten)' : prov.keyHint}
+              placeholder={provider === 'gemini' && viaServer ? 'Zugangscode deines Servers (AURORA_TOKEN)' : current?.provider === provider ? 'Neuer Schlüssel (leer lassen = alten behalten)' : prov.keyHint}
               aria-label="API-Schlüssel"
               value={key}
               onChange={(e) => {
@@ -1128,6 +1149,9 @@ function AssistantPane() {
                 setDetected(d ? providerById(d).name : null);
               }}
             />
+            {provider === 'gemini' && viaServer && (
+              <input className="input" placeholder="Adresse deines Servers, z. B. https://aurora-gemini.dein-name.workers.dev" aria-label="Server-Adresse" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoCapitalize="off" spellCheck={false} />
+            )}
             {provider === 'custom' && (
               <input className="input" placeholder="Adresse, z. B. http://192.168.1.20:11434/v1" aria-label="Adresse des Anbieters" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoCapitalize="off" spellCheck={false} />
             )}
@@ -1160,7 +1184,9 @@ function AssistantPane() {
               </button>
             </div>
             <div className="muted text-[11px] leading-snug">
-              Schlüssel bekommst du hier: {prov.getKey}. Er wird nur an {provider === 'custom' ? 'die angegebene Adresse' : new URL(prov.baseUrl).host} gesendet.
+              {provider === 'gemini' && viaServer
+                ? 'Der Google-Schlüssel liegt nur auf deinem Server (GEMINI_API_KEY). Dieses iPad kennt nur den Zugangscode für den Server – wer die Seite öffnet, kommt ohne den Code nicht an deine KI. Anleitung: server/gemini-proxy/README.md.'
+                : <>Schlüssel bekommst du hier: {prov.getKey}. Er wird nur an {provider === 'custom' ? 'die angegebene Adresse' : new URL(prov.baseUrl).host} gesendet.</>}
               {provider !== 'anthropic' && ' Mit diesem Anbieter kann Aurora alle Aktionen ausführen, aber nicht im Internet suchen – das geht nur mit Claude.'}
               {' '}Tipp: Lege einen eigenen Schlüssel mit Ausgabenlimit nur für Aurora an.
             </div>

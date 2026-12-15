@@ -1,0 +1,8 @@
+# Cloudflare Worker for Aurora OS – see README.md
+name = "aurora-gemini"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# the address of your Aurora OS (several separated by commas)
+ALLOWED_ORIGIN = "https://murrludwig-commits.github.io"
