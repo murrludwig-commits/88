@@ -1,5 +1,5 @@
 /**
- * The virtual device Aurora OS runs on, and the simulated system updates (2.2.0 … 20.1.1).
+ * The virtual device Aurora OS runs on, and the simulated system updates (3.0.0 … 20.1.1).
  *
  * Every simulated update has a download size; installing it makes the system bigger and leaves
  * update leftovers behind. The virtual disk therefore fills up over time: first "Speicher freigeben"
@@ -147,8 +147,7 @@ function buildCatalog(): SimRelease[] {
       });
     }
   };
-  add(2, 2, 0);
-  add(2, 2, 1);
+  // the 2.x line belongs to the real Aurora OS versions – the simulation starts at 3.0.0
   for (let m = 3; m <= 20; m++) {
     add(m, 0, 0);
     add(m, 0, 1);
@@ -192,6 +191,13 @@ export const useDevice = create<DeviceState>()(
     {
       name: 'aurora.device',
       storage: createJSONStorage(() => window.localStorage),
+      // v1: the catalog no longer contains 2.2.0 and 2.2.1 – shift the installed index
+      version: 1,
+      migrate: (old, v) => {
+        const s = old as Partial<DeviceState>;
+        if (v < 1 && typeof s.installed === 'number') s.installed = Math.max(-1, s.installed - 2);
+        return s as DeviceState;
+      },
       partialize: ({ set: _s, ...rest }) => rest,
     },
   ),

@@ -5,7 +5,7 @@
  * - Installing downloads the new index.html and every file it references (so the restart is quick and
  *   the progress is real), then reloads with a cache-busting address so the new version starts.
  * Where version.json cannot be reached (e.g. inside the claude.ai viewer) the check says so honestly.
- * On top of that come the simulated system updates 2.2.0 … 20.1.1 (see stores/device.ts): one becomes
+ * On top of that come the simulated system updates 3.0.0 … 20.1.1 (see stores/device.ts): one becomes
  * available every `checkInterval` minutes after the previous one was installed.
  */
 import { create } from 'zustand';

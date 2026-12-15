@@ -1467,7 +1467,7 @@ function SimRoadmap() {
           {dev.upgrades.length > 0 && ` · ${dev.upgrades.length}× Gerät gewechselt`}
         </div>
       </div>
-      <Row label="Simulation zurücksetzen" hint="Zurück auf Aurora OS 2.1 und das erste Gerät (32 GB).">
+      <Row label="Simulation zurücksetzen" hint="Zurück auf die installierte Aurora-OS-Version und das erste Gerät (32 GB).">
         <button
           className="btn"
           onClick={async () => {

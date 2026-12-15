@@ -12,6 +12,20 @@ export const BUILD_DATE = __BUILD_DATE__;
 
 export const RELEASES: Release[] = [
   {
+    version: '2.2',
+    title: 'Neue Island, KI für alle, Terminal-Profi',
+    date: '2026-12-15',
+    highlights: [
+      { icon: '🔎', text: 'Globale Suche in der Dynamic Island: einfach nach unten wischen – Apps, Dateien, Kontakte, Notizen, Termine, Einstellungen und Aktionen wie „5 min“ oder „dunkel“.' },
+      { icon: '🏝️', text: 'Die Island reagiert sofort und zeigt alles in einer Ansicht; Aurora startet erst, wenn der Ring beim Halten voll ist. Schließen per Wisch nach oben.' },
+      { icon: '🙂', text: 'Face ID startet von selbst und läuft oben in der Island – danach springt das Schloss grün auf.' },
+      { icon: '✨', text: 'Neue Animationen: Anzeigen für Lautstärke, Helligkeit, Fokus und Laden, Konfetti bei Erfolgen, roter Puls in den letzten Timer-Sekunden.' },
+      { icon: '🧠', text: 'KI mit deinem Schlüssel: neben Claude auch ChatGPT, Gemini, Mistral, Groq, OpenRouter oder ein eigener Server. Anbieter und Modell werden automatisch erkannt.' },
+      { icon: '🔧', text: 'Gemini repariert: neue „AQ.“-Schlüssel, und abgeschaltete Modelle wie 2.5 Flash werden automatisch ersetzt.' },
+      { icon: '⌨️', text: 'Terminal mit über 30 neuen Befehlen – von grep, cp und calc bis softwareupdate und „aurora <Frage>“.' },
+    ],
+  },
+  {
     version: '2.1',
     title: 'Update-Fahrplan bis 20.1.1',
     date: '2026-12-12',
@@ -19,7 +33,7 @@ export const RELEASES: Release[] = [
       { icon: '⏱️', text: 'Aurora OS sucht jetzt standardmäßig alle 5 Minuten nach einer neuen Version – auch sofort, wenn du nach längerer Pause zurückkommst.' },
       { icon: '🎚️', text: 'Neue Einstellung „Suchen alle“: 5, 15, 30 Minuten oder 1 Stunde.' },
       { icon: '🔕', text: 'Ein wartendes Update wird nur einmal gemeldet, nicht bei jeder Suche erneut.' },
-      { icon: '🗺️', text: 'Simulierte Systemupdates von 2.2.0 bis 20.1.1 – große Updates, Funktionsupdates und Fehlerbehebungen, eines nach dem anderen.' },
+      { icon: '🗺️', text: 'Simulierte Systemupdates von 3.0.0 bis 20.1.1 – große Updates, Funktionsupdates und Fehlerbehebungen, eines nach dem anderen.' },
       { icon: '💾', text: 'Jedes Update braucht Speicher: Update-Reste aufräumen oder auf ein größeres Gerät umziehen (Aurora Pad bis Aurora Studio).' },
       { icon: '💻', text: 'Manche großen Versionen brauchen einen neueren Chip.' },
     ],

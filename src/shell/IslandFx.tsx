@@ -216,20 +216,14 @@ export function Confetti({ seed }: { seed: string }) {
   );
 }
 
-/** Soft light that glides over the idle island every few seconds. */
+/**
+ * Soft light that glides over the idle island every few seconds.
+ * Pure CSS (transform on the compositor): no JavaScript runs between the sweeps – saves battery.
+ */
 export function Sheen() {
   const motionOn = useMotion();
   if (!motionOn) return null;
-  return (
-    <motion.div
-      className="pointer-events-none absolute inset-y-0 w-1/3"
-      style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.13), transparent)' }}
-      initial={{ left: '-40%' }}
-      animate={{ left: ['-40%', '130%'] }}
-      transition={{ duration: 1.4, ease: 'easeInOut', repeat: Infinity, repeatDelay: 7 }}
-      aria-hidden
-    />
-  );
+  return <div className="island-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3" aria-hidden />;
 }
 
 /** Ring that fills while the island is held – Aurora starts only when it is full. */
