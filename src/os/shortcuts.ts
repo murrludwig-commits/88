@@ -23,7 +23,7 @@ const wm = () => useWindows.getState();
 const focusedWin = () => wm().windows.find((w) => w.id === wm().focusedId);
 
 export const SHORTCUTS: Shortcut[] = [
-  { keys: '⌥ Leertaste', label: 'Aurora-Suche', code: 'Space', run: () => ui().set({ spotlightOpen: !ui().spotlightOpen, launchpadOpen: false }) },
+  { keys: '⌥ Leertaste', label: 'Suche (in der Dynamic Island)', code: 'Space', run: () => (ui().set({ launchpadOpen: false }), useIsland.getState().setMode(useIsland.getState().mode === 'search' ? 'compact' : 'search')) },
   { keys: '⌥ L', label: 'Launchpad', code: 'KeyL', run: () => ui().set({ launchpadOpen: !ui().launchpadOpen }) },
   { keys: '⌥ E', label: 'Exposé (alle Fenster)', code: 'KeyE', run: () => ui().set({ exposeOpen: !ui().exposeOpen }) },
   { keys: '⌥ H', label: 'Home – alle Fenster ausblenden', code: 'KeyH', run: () => (ui().closeAllOverlays(), wm().minimizeAll()) },
@@ -40,7 +40,7 @@ export const SHORTCUTS: Shortcut[] = [
       if (list.length) wm().focus(list[0].id);
     },
   },
-  { keys: '⌥ I', label: 'Dynamic Island – Vollansicht', code: 'KeyI', run: () => useIsland.getState().setMode(useIsland.getState().mode === 'full' ? 'compact' : 'full') },
+  { keys: '⌥ I', label: 'Dynamic Island öffnen', code: 'KeyI', run: () => useIsland.getState().setMode(useIsland.getState().mode === 'interactive' ? 'compact' : 'interactive') },
   {
     keys: '⌥ A',
     label: 'Aurora (Sprach-KI) – sprechen',

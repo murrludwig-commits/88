@@ -16,7 +16,7 @@ import { useBattery } from '../../os/system';
 import { displayVersion, codename, checkForUpdates, installUpdate, useUpdates } from '../../stores/updates';
 import { currentDevice, diskFigures, useDevice } from '../../stores/device';
 import { askPlain } from '../../os/assistant/brain';
-import { calc } from './calc';
+import { calc } from '../../os/calc';
 
 interface Line {
   text: string;

@@ -1,3 +1,4 @@
+import { useIsland } from '../stores/island';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, Wifi, WifiOff, SlidersHorizontal, Maximize2, Minimize2 } from 'lucide-react';
@@ -181,7 +182,7 @@ export function MenuBar() {
           </button>
         )}
         {!mobile && (
-          <button className="flex h-[24px] items-center rounded-[5px] px-1.5 hover:bg-white/20" aria-label="Suche" onClick={() => ui.set({ spotlightOpen: true })}>
+          <button className="flex h-[24px] items-center rounded-[5px] px-1.5 hover:bg-white/20" aria-label="Suche" onClick={() => useIsland.getState().setMode('search')}>
             <Search size={14} strokeWidth={2.4} />
           </button>
         )}

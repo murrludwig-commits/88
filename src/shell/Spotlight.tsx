@@ -1,37 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Search, StickyNote, CalendarDays, Calculator } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useUI } from '../stores/ui';
-import { isInstalled } from '../stores/settings';
-import { APP_LIST } from '../os/registry';
-import { AppIcon, FileIcon, FolderIcon } from '../os/AppIcon';
-import { openApp } from '../stores/windows';
-import { useFs, TRASH, pathOf, isImage } from '../stores/fs';
-import { useNotes, noteTitle } from '../stores/notes';
-import { useCalendar } from '../stores/calendar';
-import { openNode } from '../os/actions';
-import { fromDateKey } from '../os/utils';
-
-interface Result {
-  key: string;
-  section: string;
-  title: string;
-  subtitle?: string;
-  icon: React.ReactNode;
-  run: () => void;
-}
-
-/** Safe arithmetic evaluation for quick calculations (digits and + - * / ( ) . % only). */
-function quickCalc(q: string): string | null {
-  const expr = q.replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/');
-  if (!/^[\d\s+\-*/().%]+$/.test(expr) || !/[+\-*/%]/.test(expr)) return null;
-  try {
-    const v = Function(`"use strict"; return (${expr.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)')})`)() as number;
-    return Number.isFinite(v) ? String(Math.round(v * 1e10) / 1e10).replace('.', ',') : null;
-  } catch {
-    return null;
-  }
-}
+import { useGlobalSearch } from '../os/search';
 
 export function Spotlight() {
   const open = useUI((s) => s.spotlightOpen);
@@ -39,10 +10,6 @@ export function Spotlight() {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const nodes = useFs((f) => f.nodes);
-  const notes = useNotes((n) => n.notes);
-  const events = useCalendar((c) => c.events);
-
   useEffect(() => {
     if (open) {
       setQ('');
@@ -51,56 +18,8 @@ export function Spotlight() {
     }
   }, [open]);
 
-  const results = useMemo<Result[]>(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    const close = () => set({ spotlightOpen: false });
-    const out: Result[] = [];
-    const calc = quickCalc(q);
-    if (calc)
-      out.push({ key: 'calc', section: 'Rechner', title: `= ${calc}`, subtitle: q, icon: <Calculator size={22} />, run: () => (close(), openApp('calculator')) });
-    APP_LIST.filter((a) => isInstalled(a.id) && (a.name.toLowerCase().includes(s) || a.description.toLowerCase().includes(s))).forEach((a) =>
-      out.push({ key: a.id, section: 'Apps', title: a.name, subtitle: a.description, icon: <AppIcon spec={a.icon} size={26} />, run: () => (close(), openApp(a.id)) }),
-    );
-    Object.values(nodes)
-      .filter((n) => n.parentId && n.parentId !== TRASH && (n.name.toLowerCase().includes(s) || (n.kind === 'file' && !isImage(n) && n.content?.toLowerCase().includes(s))))
-      .slice(0, 8)
-      .forEach((n) =>
-        out.push({
-          key: n.id,
-          section: 'Dateien',
-          title: n.name,
-          subtitle: pathOf(nodes, n.id).map((p) => p.name).join(' › '),
-          icon: n.kind === 'folder' ? <FolderIcon size={24} /> : <FileIcon name={n.name} size={26} content={n.content} />,
-          run: () => (close(), openNode(n)),
-        }),
-      );
-    notes
-      .filter((n) => n.body.toLowerCase().includes(s))
-      .slice(0, 5)
-      .forEach((n) => out.push({ key: n.id, section: 'Notizen', title: noteTitle(n), icon: <StickyNote size={20} className="text-[#e6b800]" />, run: () => (close(), openApp('notes', { noteId: n.id })) }));
-    events
-      .filter((e) => e.title.toLowerCase().includes(s))
-      .slice(0, 5)
-      .forEach((e) =>
-        out.push({
-          key: e.id,
-          section: 'Kalender',
-          title: e.title,
-          subtitle: fromDateKey(e.date).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (e.allDay ? '' : ` · ${e.start}`),
-          icon: <CalendarDays size={20} className="text-[#ff3b30]" />,
-          run: () => (close(), openApp('calendar', { date: e.date })),
-        }),
-      );
-    out.push({
-      key: 'web',
-      section: 'Navigator',
-      title: `„${q}“ im Navigator suchen`,
-      icon: <Search size={20} />,
-      run: () => (close(), openApp('safari', { url: `aurora://suche?q=${encodeURIComponent(q)}` })),
-    });
-    return out;
-  }, [q, nodes, notes, events, set]);
+  const close = useCallback(() => set({ spotlightOpen: false }), [set]);
+  const results = useGlobalSearch(q, close);
 
   useEffect(() => {
     setSel(0);
