@@ -12,6 +12,15 @@ export const BUILD_DATE = __BUILD_DATE__;
 
 export const RELEASES: Release[] = [
   {
+    version: '2.2.1',
+    title: 'Gemini: ehrliche Fehlermeldungen, automatischer Modellwechsel',
+    date: '2026-12-15',
+    highlights: [
+      { icon: '🔁', text: 'Hat ein Gemini-Modell in deinem kostenlosen Kontingent kein Limit (Fehler 429), wechselt Aurora selbst zum nächsten Modell, z. B. Flash-Lite, und merkt es sich.' },
+      { icon: '💬', text: 'Fehlermeldungen zeigen jetzt den Originaltext des Anbieters statt eines festen Satzes.' },
+    ],
+  },
+  {
     version: '2.2',
     title: 'Neue Island, KI für alle, Terminal-Profi',
     date: '2026-12-15',
