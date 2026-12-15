@@ -11,7 +11,7 @@
  */
 import { OS_TOOLS, toolByName } from './tools';
 import { loadAiAccess, saveAiAccess, hasStoredApiKey, type AiAccess } from '../secret';
-import { listGeminiModels, geminiGenerate, GeminiError, type GeminiContent, type GeminiPart } from './gemini';
+import { listGeminiModels, geminiGenerate, GeminiError, timeoutSignal, type GeminiContent, type GeminiPart } from './gemini';
 import { providerById } from './providers';
 
 export type Backend = 'artifact' | 'api' | 'none';
@@ -176,7 +176,7 @@ async function askApi(turns: Turn[], o: AskOptions): Promise<string> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   type Params = Parameters<InstanceType<typeof Anthropic>['beta']['messages']['stream']>[0];
   type Msg = Params['messages'][number];
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 });
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 60_000 });
 
   const conv = recent(turns);
   const messages: Msg[] = conv.map((t, i) => ({
@@ -279,7 +279,7 @@ export async function askPlain(prompt: string, signal?: AbortSignal): Promise<st
   if (backend === 'api') {
     const access = (await loadAiAccess())!;
     if (access.provider === 'gemini') {
-      const reply = await withGeminiModel(access, (model) => geminiGenerate(access.key, model, { contents: [{ role: 'user', parts: [{ text: prompt }] }], maxTokens: 1024 }, signal));
+      const reply = await withGeminiModel(access, (model) => geminiGenerate(gconn(access), model, { contents: [{ role: 'user', parts: [{ text: prompt }] }], maxTokens: 1024 }, signal));
       return reply.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();
     }
     if (access.provider !== 'anthropic') {
@@ -289,7 +289,7 @@ export async function askPlain(prompt: string, signal?: AbortSignal): Promise<st
     const apiKey = access.key;
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     type Params = Parameters<InstanceType<typeof Anthropic>['beta']['messages']['create']>[0];
-    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 });
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 60_000 });
     try {
       const msg = await client.beta.messages.create(
         {
@@ -332,14 +332,16 @@ async function compatRequest(a: AiAccess, messages: CompatMessage[], tools: unkn
   const model = a.model || p.defaultModel;
   if (!model) throw new AssistantError('none', 'Bitte gib in den Einstellungen ein Modell an.');
   let res: Response;
+  const compatTimer = timeoutSignal(45_000, signal);
   try {
     res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
-      signal,
+      signal: compatTimer.signal,
       headers: { 'Content-Type': 'application/json', ...(a.key ? { Authorization: `Bearer ${a.key}` } : {}) },
       body: JSON.stringify({ model, messages, max_tokens: 1500, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) }),
     });
   } catch {
+    if (compatTimer.timedOut()) throw new AssistantError('408', `${p.name} hat nach 45 Sekunden nicht geantwortet. Versuch es noch einmal oder wähle ein schnelleres Modell.`);
     if (signal?.aborted) throw new AssistantError('cancelled', 'Abgebrochen');
     throw new AssistantError('network', `${p.name} ist nicht erreichbar. Bist du online? (Manche Anbieter erlauben keine Anfragen direkt aus dem Browser.)`);
   }
@@ -402,13 +404,18 @@ async function askCompat(a: AiAccess, turns: Turn[], o: AskOptions): Promise<str
 
 /* ------------------------------------------------ Google Gemini (native API) */
 
+const gconn = (a: AiAccess) => ({ key: a.key, proxy: a.baseUrl });
+
 const geminiMessage = (e: GeminiError) => {
   const m = e.message;
+  // messages of the own server (server/gemini-proxy) are already clear
+  if (m.startsWith('Aurora-Server:')) return m.replace('Aurora-Server:', 'Dein Server meldet:');
   if (e.status === 400 && /api key|API_KEY/i.test(m)) return 'Google lehnt den Schlüssel ab. Prüf ihn in den Einstellungen (neue Schlüssel beginnen mit „AQ.“).';
   if (e.status === 401 || e.status === 403) return `Google lehnt den Schlüssel ab${m ? `: ${m.slice(0, 140)}` : '.'}`;
   if (e.status === 429)
     return `Google lässt gerade keine Anfrage zu (429)${m ? ` und meldet: „${m.slice(0, 260)}“` : '.'} Häufige Ursache: Das Modell hat in der kostenlosen Stufe kein Kontingent (Limit 0) – prüfe in AI Studio unter „Usage“ / „Rate limits“, welche Modelle dein Projekt nutzen darf.`;
-  if (e.status === 0) return 'Google Gemini ist nicht erreichbar. Bist du online?';
+  if (e.status === 0) return `${m || 'Google Gemini ist nicht erreichbar.'} Bist du online?`;
+  if (e.status === 408) return m;
   return `Google Gemini meldet einen Fehler (${e.status})${m ? `: ${m.slice(0, 160)}` : ''}`;
 };
 /**
@@ -417,7 +424,7 @@ const geminiMessage = (e: GeminiError) => {
  */
 const tryOther = (e: unknown) =>
   e instanceof GeminiError &&
-  (e.status === 404 || e.status === 429 || e.status === 503 || (e.status === 400 && /model|not found|not supported|deprecated|no longer/i.test(e.message) && !/api key/i.test(e.message)));
+  (e.status === 404 || e.status === 408 || e.status === 429 || e.status === 503 || (e.status === 400 && /model|not found|not supported|deprecated|no longer/i.test(e.message) && !/api key/i.test(e.message)));
 
 /**
  * Run a request with a working Gemini model: the stored one first; if Google says it is gone,
@@ -426,6 +433,8 @@ const tryOther = (e: unknown) =>
 async function withGeminiModel<T>(access: AiAccess, run: (model: string) => Promise<T>): Promise<T> {
   const tried = new Set<string>();
   let lastError: GeminiError | null = null;
+  // never keep the user waiting forever: after 45 s no further models are tried
+  const deadline = Date.now() + 45_000;
   const fail = (e: unknown): never => {
     throw new AssistantError(String((e as GeminiError).status ?? 'network'), e instanceof GeminiError ? geminiMessage(e) : 'Google Gemini ist nicht erreichbar. Bist du online?');
   };
@@ -446,12 +455,13 @@ async function withGeminiModel<T>(access: AiAccess, run: (model: string) => Prom
   }
   let models: string[];
   try {
-    models = await listGeminiModels(access.key);
+    models = await listGeminiModels(gconn(access));
   } catch (e) {
     return fail(lastError ?? e);
   }
   // quotas are per model: when one is exhausted (or 0 in the free tier), the next one often works
   for (const m of models.filter((x) => !tried.has(x)).slice(0, 8)) {
+    if (Date.now() > deadline) break;
     try {
       return await attempt(m);
     } catch (e) {
@@ -475,7 +485,7 @@ async function askGemini(a: AiAccess, turns: Turn[], o: AskOptions): Promise<str
   for (let round = 0; round < 6; round++) {
     let reply: GeminiContent;
     try {
-      reply = await withGeminiModel(a, (model) => geminiGenerate(a.key, model, { system: RULES + NO_WEB, contents, tools, maxTokens: 2048 }, o.signal));
+      reply = await withGeminiModel(a, (model) => geminiGenerate(gconn(a), model, { system: RULES + NO_WEB, contents, tools, maxTokens: 2048 }, o.signal));
     } catch (e) {
       if (o.signal.aborted) throw new AssistantError('cancelled', 'Abgebrochen', shown);
       throw e;

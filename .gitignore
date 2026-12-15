@@ -4,3 +4,9 @@ dist
 .DS_Store
 *.tsbuildinfo
 dist-faceid
+
+# secrets – never commit
+.env
+.env.*
+!.env.example
+.dev.vars

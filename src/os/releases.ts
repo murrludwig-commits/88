@@ -12,6 +12,16 @@ export const BUILD_DATE = __BUILD_DATE__;
 
 export const RELEASES: Release[] = [
   {
+    version: '2.2.2',
+    title: 'Gemini über deinen eigenen Server',
+    date: '2026-12-15',
+    highlights: [
+      { icon: '🔐', text: 'Neu: Gemini „Über meinen Server“ – der Google-Schlüssel bleibt auf deinem Server, das iPad kennt nur einen Zugangscode. Anleitung im Ordner server/gemini-proxy.' },
+      { icon: '⚡', text: 'Bevorzugtes Modell gemini-4-flash-lite, sofern Google es für deinen Schlüssel anbietet; sonst wählt Aurora automatisch das passende.' },
+      { icon: '⏱️', text: 'Keine Endlos-Warterei mehr: Zeitlimits für jede Anfrage, „Testen“ zeigt die Sekunden und meldet nach spätestens einer Minute ein Ergebnis.' },
+    ],
+  },
+  {
     version: '2.2.1',
     title: 'Gemini: ehrliche Fehlermeldungen, automatischer Modellwechsel',
     date: '2026-12-15',
