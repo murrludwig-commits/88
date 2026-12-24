@@ -1,9 +1,15 @@
 # Signalpult
 
-Soundboard und Turnier-Pult für Schulturniere (Hallenfußball & Co.) – Version 8.5.
+Soundboard und Turnier-Pult für Schulturniere (Hallenfußball & Co.) – Version 8.6.
 Alles steckt in **einer einzigen Datei**: `signalpult.html`. Keine Installation, kein Server nötig.
 
 ## Starten
+
+**Am iPad, iPhone und überall mit Internet:** https://murrludwig-commits.github.io/88/apps/signalpult.html
+(kostenlos über GitHub Pages; in Safari „Teilen → Zum Home-Bildschirm“ legt ein App-Symbol an).
+In Aurora OS ist Signalpult zusätzlich als App eingebaut.
+
+**Am Windows-Laptop auch ohne Internet:**
 
 1. `signalpult.html` herunterladen.
 2. Doppelklick – öffnet sich im Browser (am besten **Chrome** oder **Edge** am Laptop, **Safari** am iPad).
@@ -13,6 +19,17 @@ Alles, was man einstellt (Sounds, Teams, Ergebnisse), speichert der Browser auf 
 
 ## Was es kann
 
+- **Veranstaltungs- und Fußballsignale per Taste:**
+
+  | Signal | Kachel | Taste |
+  |---|---|---|
+  | Startsignal (dreifacher Gong) | STARTSIGNAL | **G** (oder 0) |
+  | Endsignal (langer Pfiff) | SCHLUSSPFIFF | **P** |
+  | Anpfiff (ein Pfiff) | START | 3 |
+  | Abpfiff (drei Pfiffe) | ENDE | 5 |
+  | Alles aus | STOPP | Leertaste / Esc |
+
+  Die Ziffern 1–0 gehören zu den ersten zehn Kacheln (wer sie umsortiert, verschiebt auch die Ziffern); G und P gelten immer.
 - **Pult:** Signaltöne (Gong, Bereit, Start, Ende, Signal in C-Dur), Countdown-Stimme (männlich/weiblich), eigene Sounds,
   Equalizer, STOPP-Knopf, Tastenkürzel.
 - **Turnier:** Teams, Spielplan (jeder gegen jeden, Gruppen + Finalrunde), Spielzeit-Uhr mit Spielablauf
@@ -27,6 +44,15 @@ Alles, was man einstellt (Sounds, Teams, Ergebnisse), speichert der Browser auf 
 
 Das Schloss oben rechts sperrt Einstellungen und Turnier (Kacheln, STOPP, Uhr und Tore gehen weiter).
 Den Code bitte gleich nach dem ersten Start unter **Einstellungen → Mehr → „Sperre“ → „Code ändern“** auf einen eigenen ändern.
+
+## Synchronisation (Fernbedienung, Verbund, Live-Ticker)
+
+Jedes Gerät speichert seine Daten selbst; zwischen den Geräten werden Befehle und Spielstand übertragen –
+kostenlos über ntfy.sh bzw. im claude.ai-Link über claude.ai.
+**Wichtig: alle Geräte auf dem gleichen Weg öffnen** – entweder alle über die GitHub-Pages-Adresse bzw. die Datei
+oder alle über den claude.ai-Link. Gemischt finden sich die Geräte nicht.
+Daten von einem Weg zum anderen mitnehmen: mit den Sichern-Knöpfen (z. B. Kacheln „Als Datei sichern“,
+„Einstellungen sichern“, Turnier-Sicherung) eine Datei anlegen und auf dem anderen Weg wieder laden.
 
 ## Hinweise
 

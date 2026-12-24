@@ -5,7 +5,7 @@ import { useWindowCtx } from '../../shell/Window';
 import { useWindows } from '../../stores/windows';
 
 /**
- * Signalpult 8.5 – the user's own soundboard & tournament app, embedded unchanged.
+ * Signalpult 8.6 – the user's own soundboard & tournament app, embedded unchanged.
  * It runs as its own document (public/apps/signalpult.html) so its storage keys,
  * audio engine and beamer/remote features stay exactly as they are.
  */
@@ -37,7 +37,7 @@ export default function Signalpult({ focused }: WindowProps) {
   return (
     <div className="relative flex h-full flex-col bg-[#eef1f6]">
       <div className="toolbar flex h-8 shrink-0 items-center gap-1 px-2 text-[12px]">
-        <span className="muted mr-auto truncate">Signalpult 8.5 · Soundboard &amp; Turnier-Pult</span>
+        <span className="muted mr-auto truncate">Signalpult 8.6 · Soundboard &amp; Turnier-Pult</span>
         <button className="icon-btn !h-8 !w-7" aria-label="Info" onClick={() => setInfo(!info)}>
           <Info size={14} />
         </button>
