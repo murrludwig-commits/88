@@ -821,7 +821,7 @@ if (window.__SP7_BEAMER) (function () {
    <div class="row"><button class="btn primary" id="vbOn" type="button">Verbund starten</button><button class="btn" id="vbOff" type="button">Verbund beenden</button></div>
    <ol class="steps"><li>Hier „Verbund starten“.</li><li>Am <b>Video-PC</b> öffnen: <b id="vbLink"></b></li><li>Dort den Verbundcode eingeben – fertig. Beide PCs bleiben einzeln bedienbar.</li></ol>
    <p class="note" id="vbWay"></p>
-   <details><summary class="note">Ein anderer PC hat schon einen Code?</summary><div class="row"><input id="vbJoin" class="grow" placeholder="xxxxxx-xxxxxxxx" autocomplete="off" spellcheck="false"><button class="btn" id="vbJoinGo" type="button">Mit diesem Code verbinden</button></div></details>
+   <details><summary class="note">Ein anderer PC hat schon einen Code?</summary><div class="row"><input id="vbJoin" class="grow" inputmode="numeric" maxlength="24" placeholder="z. B. 482 913" autocomplete="off" spellcheck="false"><button class="btn" id="vbJoinGo" type="button">Mit diesem Code verbinden</button></div></details>
    <p class="note">Sicherheit: Der Code ist zugleich der Schlüssel. Alle Befehle sind verschlüsselt (AES-256); Geräte ohne den Code können nichts lesen und nichts auslösen.</p></div>
   <div class="card"><h2>Letzte Aktionen, Fehler und Warnungen</h2><ul class="vblog" id="vbLog"></ul></div>
  </div>
@@ -969,7 +969,7 @@ if (window.__SP7_BEAMER) (function () {
     <button class="sw" type="button" role="switch" id="sdHttpSw"><span><b>Auch ohne Fenster-Fokus (über das Internet)</b><small>Nur wenn Signalpult als Datei läuft: Aktion „Website“ mit „GET-Anfrage im Hintergrund“ und die Adresse der Taste. Geht über ntfy.sh, mit geheimem Schlüssel. Status: <span id="sdHttpSt"></span></small></span></button>
     <p class="note">Wieder verstecken: unten links dreimal auf „Soundboard“. Die Tasten funktionieren auch, wenn der Reiter versteckt ist.</p>
   </div>
-  <p class="note foot"><button type="button" class="trig" id="sbTrig">Soundboard</button> · Signalpult 8.6 · Alles wird nur in diesem Browser gespeichert.</p>
+  <p class="note foot"><button type="button" class="trig" id="sbTrig">Soundboard</button> · Signalpult 8.7 · Alles wird nur in diesem Browser gespeichert.</p>
  </div>
 </section>
 </main>
@@ -1035,7 +1035,7 @@ if (window.__SP7_BEAMER) (function () {
   <div class="two">
     <div><h3>Dieses Gerät ist das Pult (Laptop)</h3><button class="btn primary" id="rcdOn" type="button">Fernbedienung erlauben</button>
       <div id="rcdCodeBox" hidden><p class="note">Code für das iPad/iPhone:</p><p class="code" id="rcdCode"></p></div><p class="note" id="rcdState"></p><button class="btn sm" id="rcdNew" type="button">Neuer Code</button></div>
-    <div><h3>Dieses Gerät ist die Fernbedienung</h3><p class="note">Code eingeben, der am Laptop steht:</p><input id="rcdCli" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. spabc23xyz9-4815" aria-label="Code vom Laptop"><button class="btn primary" id="rcdGo" type="button">Verbinden</button></div>
+    <div><h3>Dieses Gerät ist die Fernbedienung</h3><p class="note">Code eingeben, der am Laptop steht:</p><input id="rcdCli" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="z. B. 482 913" aria-label="6-stelliger Code vom Laptop"><button class="btn primary" id="rcdGo" type="button">Verbinden</button></div>
   </div>
   <p class="note" id="rcdWay"></p>
   <div class="acts"><button class="btn" id="rcdClose" type="button">Schließen</button></div>
@@ -1105,7 +1105,7 @@ if (window.__SP7_BEAMER) (function () {
 <aside class="gp" id="gpPanel" hidden aria-live="polite"><div class="gp-hd"><b id="gpHead">Generalprobe</b><button class="btn sm" id="gpStop" type="button">Abbrechen</button></div><ul id="gpList"></ul></aside>
 <section class="dlg" id="helpDlg" hidden role="dialog" aria-modal="true" aria-labelledby="hlT"><div class="in help">
   <div class="te-hd"><h2 id="hlT">Hilfe</h2><button class="x" id="hlX" type="button" aria-label="Schließen">✕</button></div>
-  <p class="note">Signalpult 8.6</p>
+  <p class="note">Signalpult 8.7</p>
   <div class="row"><button class="btn primary" type="button" data-wiz>Erste-Schritte-Assistent</button><button class="btn" type="button" data-chkopen>✓ Turniertag-Check</button><button class="btn" type="button" data-gp>▶ Generalprobe</button></div>
   <h3>In 3 Schritten startklar</h3>
   <ol class="steps"><li><b>Ton prüfen:</b> Einstellungen → Ton → Kanaltest links/rechts am Mischpult.</li><li><b>Turnier anlegen:</b> Turnier → Teams eintragen → Spielplan erstellen → „Turnier starten“.</li><li><b>Beamer:</b> oben links „Beamer“ antippen, Fenster auf den Beamer ziehen, einmal hineinklicken.</li></ol>
@@ -1157,7 +1157,7 @@ if (window.__SP7_BEAMER) (function () {
 <section class="dlg" id="vSetDlg" hidden role="dialog" aria-modal="true" aria-labelledby="vsT"><div class="in">
   <div class="te-hd"><h2 id="vsT">Verbindung &amp; Einstellungen</h2><button class="x" id="vsX" type="button" aria-label="Schließen">✕</button></div>
   <div class="row"><label for="vsName">Name dieses PCs</label><input id="vsName" class="grow" maxlength="40"></div>
-  <div class="row"><label for="vsCode">Verbundcode</label><input id="vsCode" class="grow" placeholder="steht am Soundboard unter „Verbund“" autocomplete="off" spellcheck="false"><button class="btn primary" id="vsGo" type="button">Verbinden</button><button class="btn" id="vsOff" type="button">Trennen</button></div>
+  <div class="row"><label for="vsCode">Verbundcode</label><input id="vsCode" class="grow" inputmode="numeric" maxlength="24" placeholder="6 Ziffern – stehen am Soundboard unter „Verbund“" autocomplete="off" spellcheck="false"><button class="btn primary" id="vsGo" type="button">Verbinden</button><button class="btn" id="vsOff" type="button">Trennen</button></div>
   <div class="devs" id="vsPeers"></div>
   <div class="row"><label for="vsCorr">Bild-Korrektur</label><input type="range" id="vsCorr" min="-300" max="300" step="5" class="grow"><output id="vsCorrO"></output></div>
   <p class="note">Kommt das Bild zu früh (z. B. weil der Ton über eine langsame Anlage läuft), nach rechts schieben; kommt es zu spät (Beamer mit Verzögerung), nach links.</p>
@@ -1357,7 +1357,7 @@ if (window.__SP7_BEAMER) (function () {
     s.slides = strList(s.slides, 160, 10);
     s.day = (Array.isArray(s.day) ? s.day : []).filter(x => x && /^\d{1,2}:\d{2}$/.test(x.t) && typeof x.text === 'string').map(x => ({ t: x.t, text: x.text.slice(0, 80) })).slice(0, 20);
     if (typeof s.begin !== 'string' || !/^(\d{1,2}:\d{2})?$/.test(s.begin)) s.begin = '';
-    if (!(s.rcClient && /^[a-z0-9]{10,20}$/.test(s.rcClient.chan) && /^T?\d{4}$/.test(s.rcClient.pin))) s.rcClient = null;
+    if (!(s.rcClient && /^[a-z0-9]{10,20}$/.test(s.rcClient.chan) && /^T?(\d{4}|\d{6})$/.test(s.rcClient.pin))) s.rcClient = null;
     const e = s.eq && typeof s.eq === 'object' ? s.eq : {};
     s.eq = { on: e.on !== false, bands: EQ_FREQ.map((x, i) => dbClamp(Array.isArray(e.bands) ? e.bands[i] : 0)), drive: pctClamp(e.drive), preset: typeof e.preset === 'string' ? e.preset.slice(0, 20) : '' };
     const fx = {}, rawFx = s.fx && typeof s.fx === 'object' ? s.fx : {};
@@ -3257,11 +3257,14 @@ if (window.__SP7_BEAMER) (function () {
    * ================================================================== */
   const NT = typeof window.__ntfyBase === 'string' ? window.__ntfyBase : 'https://ntfy.sh';   // (Testumgebung kann einen eigenen Server setzen)
   const rnd = n => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', v = new Uint32Array(n); crypto.getRandomValues(v); return Array.from(v, x => a[x % a.length]).join(''); };
+  // Version 8.7: kurze Codes zum Abtippen – 6 Ziffern, Leerzeichen/Striche egal
+  const digits6 = v => { const d = String(v || '').replace(/[\s\-·.\/]+/g, ''); return /^\d{6}$/.test(d) ? d : ''; };
+  const newDigits6 = () => { const v = new Uint32Array(1); crypto.getRandomValues(v); return String(100000 + v[0] % 900000); };
+  const fmt6 = d => d.slice(0, 3) + ' ' + d.slice(3);
   const RC = { host: null, ok: false, sent: '', sendT: 0, later: 0, seen: new Set(), cli: null, cliOk: false, cliLast: 0, cliRecv: 0, state: null, cliT: 0 };
   function rcEnsure() {
     let ch = false;
-    if (!/^[a-z0-9]{10,20}$/.test(settings.rcChan)) { settings.rcChan = 'sp' + rnd(10); ch = true; }
-    if (!/^\d{4}$/.test(settings.rcPin)) { const v = new Uint32Array(1); crypto.getRandomValues(v); settings.rcPin = String(1000 + v[0] % 9000); ch = true; }
+    if (!/^\d{6}$/.test(settings.rcPin) || settings.rcChan !== 'sp8r' + settings.rcPin) { settings.rcPin = newDigits6(); settings.rcChan = 'sp8r' + settings.rcPin; ch = true; }   // 8.7: ein 6-stelliger Code (alte lange Codes werden einmalig ersetzt)
     if (ch) saveSettings();
   }
 
@@ -3372,7 +3375,7 @@ if (window.__SP7_BEAMER) (function () {
   }
 
   /* ---- iPad/iPhone: als Fernbedienung */
-  const cliParse = v => { const m = /^\s*([a-z0-9]{10,20})\s*[-\s·]\s*(\d{4})\s*$/i.exec(v || ''); return m ? { chan: m[1].toLowerCase(), pin: m[2] } : null; };
+  const cliParse = v => { const d = digits6(v); if (d) return { chan: 'sp8r' + d, pin: d }; const m = /^\s*([a-z0-9]{10,20})\s*[-\s·]\s*(\d{4})\s*$/i.exec(v || ''); return m ? { chan: m[1].toLowerCase(), pin: m[2] } : null; };
   async function cliSend(cmd, arg, d) {
     const c = settings.rcClient; if (!c) return;
     $('#rcStatus').textContent = 'gesendet …';
@@ -3415,14 +3418,14 @@ if (window.__SP7_BEAMER) (function () {
     const on = settings.rcOn;
     $('#rcdOn').textContent = on ? 'Erlaubt ✓ – ausschalten' : 'Fernbedienung erlauben';
     $('#rcdOn').classList.toggle('primary', !on);
-    $('#rcdCodeBox').hidden = !on; $('#rcdCode').textContent = on ? settings.rcChan + '-' + settings.rcPin : '';
+    $('#rcdCodeBox').hidden = !on; $('#rcdCode').textContent = on ? fmt6(settings.rcPin) : '';
     $('#rcdState').textContent = !on ? 'Aus – niemand kann fernsteuern.' : RC.ok ? '✓ Bereit. Diesen Code auf dem iPad/iPhone eingeben.' : 'Verbinde … (braucht Internet)';
     $('#rcdWay').innerHTML = way() === 'room' ? 'Läuft über <b>claude.ai</b>: Auf dem iPad/iPhone <b>denselben Link</b> öffnen und mit <b>demselben claude.ai-Konto</b> angemeldet sein.'
       : 'Läuft über den kostenlosen Dienst <b>ntfy.sh</b> (braucht Internet). Befehle sind mit der PIN unterschrieben – Mitlesende können nicht fernsteuern. Trotzdem keine persönlichen Daten eintragen.';
     const b = $('#ctRemote'); if (!b) return;
     let st = 'aus', ok = false, bad = false;
     if (settings.rcClient) { ok = RC.cliOk; bad = !ok; st = ok ? 'verbunden' : 'getrennt'; }
-    else if (on) { ok = RC.ok; bad = !ok; st = RC.ok ? 'an · PIN ' + settings.rcPin : 'verbinde …'; }
+    else if (on) { ok = RC.ok; bad = !ok; st = RC.ok ? 'an · ' + fmt6(settings.rcPin) : 'verbinde …'; }
     $('#ctRemoteSub').textContent = st; b.classList.toggle('on', ok); b.classList.toggle('bad', bad);
   }
   function rcInit() {
@@ -3430,7 +3433,7 @@ if (window.__SP7_BEAMER) (function () {
     $('#rcdNew').addEventListener('click', () => { settings.rcChan = ''; settings.rcPin = ''; rcEnsure(); rcHostStart(); toast('Neuer Code – das iPad muss neu verbunden werden.', 'ok'); });
     const go = () => {
       const c = cliParse($('#rcdCli').value);
-      if (!c) { toast('Bitte den Code so eingeben, wie er am Laptop steht (z. B. spabc23xyz9-4815).', 'error'); return; }
+      if (!c) { toast('Bitte die 6 Ziffern eingeben, die am Laptop stehen (z. B. 482 913).', 'error'); return; }
       settings.rcClient = c; saveSettings(); $('#rcDlg').hidden = true; cliStart();
     };
     $('#rcdGo').addEventListener('click', go);
@@ -3470,8 +3473,12 @@ if (window.__SP7_BEAMER) (function () {
   const AAD = new TextEncoder().encode('signalpult-verbund-1');
   const b64e = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const b64d = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
-  const codeParse = c => { const m = String(c || '').trim().toLowerCase().replace(/[\s_]+/g, '').match(/^([a-z0-9]{6})-?([a-z0-9]{8})$/); return m ? { chan: m[1], sec: m[2] } : null; };
-  const codeNew = () => rnd(6) + '-' + rnd(8);
+  const codeParse = c => {
+    const d = digits6(c); if (d) return { chan: 'k' + d, sec: 'signalpult-verbund-' + d, code: d };   // 8.7: 6 Ziffern
+    const m = String(c || '').trim().toLowerCase().replace(/[\s_]+/g, '').match(/^([a-z0-9]{6})-?([a-z0-9]{8})$/); return m ? { chan: m[1], sec: m[2], code: m[1] + '-' + m[2] } : null;
+  };
+  const codeNew = () => newDigits6();
+  const codeShow = c => digits6(c) ? fmt6(digits6(c)) : c;
   const relayHb = () => inArt() ? 2000 : 6000;          // ntfy.sh drosselt – dort seltener
   const dcOpen = p => !!(p && p.dc && p.dc.readyState === 'open');
   const peerOnline = p => !!p && lnow() - p.last < (dcOpen(p) ? 5000 : relayHb() * 3.5);
@@ -3682,7 +3689,7 @@ if (window.__SP7_BEAMER) (function () {
    * ================================================================== */
   const VB = (() => {
     const r = store.get('vb', {}) || {};
-    const v = { code: codeParse(r.code) ? r.code : '', name: sstr(r.name, 40) || 'Soundboard-PC', on: !!r.on, stopVideo: r.stopVideo !== false, corr: clamp(Math.round(+r.corr || 0), -500, 500),
+    const v = { code: digits6(r.code) || (codeParse(r.code) ? codeNew() : ''), name: sstr(r.name, 40) || 'Soundboard-PC', on: !!r.on, stopVideo: r.stopVideo !== false, corr: clamp(Math.round(+r.corr || 0), -500, 500),
       scenes: [], vcache: [], log: [], last: null, hist: [] };
     v.scenes = (Array.isArray(r.scenes) ? r.scenes : []).filter(s => s && ID_RE.test(s.id)).map(s => ({ id: s.id, name: sstr(s.name, 40) || 'Szene', color: COLOR_RE.test(s.color) ? s.color : '#2563eb',
       sound: sstr(s.sound, 24), video: sstr(s.video, 24), vvol: Number.isFinite(+s.vvol) ? clamp(Math.round(+s.vvol), 0, 100) : 100 })).slice(0, 40);
@@ -3709,8 +3716,8 @@ if (window.__SP7_BEAMER) (function () {
   }
   function vbStop() { linkStop(); VB.on = false; saveVb(); vbLog('info', 'Verbund beendet'); vbRender(); }
   async function vbJoin(code) {
-    const c = codeParse(code); if (!c) { toast('Der Code hat die Form xxxxxx-xxxxxxxx (6 + 8 Zeichen).', 'error'); return; }
-    VB.code = c.chan + '-' + c.sec; saveVb(); if (await vbStart()) toast('Mit dem Code verbunden.', 'ok');
+    const c = codeParse(code); if (!c) { toast('Bitte die 6 Ziffern vom anderen PC eingeben (z. B. 482 913).', 'error'); return; }
+    VB.code = c.code; saveVb(); if (await vbStart()) toast('Mit dem Code verbunden.', 'ok');
   }
   // Was die Kacheln und Szenen auf dem Video-PC vorladen lassen
   function vbPrepIds() { return [...new Set(VB.scenes.map(s => s.video).concat(Object.values(LIB.tiles).map(t => t.video)).filter(Boolean))].slice(0, 12); }
@@ -3805,7 +3812,7 @@ if (window.__SP7_BEAMER) (function () {
   }
   function vbRender() {
     if (!$('#view-verbund')) return;
-    $('#vbName').value = VB.name; $('#vbCode').textContent = VB.code || '– noch keiner –';
+    $('#vbName').value = VB.name; $('#vbCode').textContent = VB.code ? codeShow(VB.code) : '– noch keiner –';
     $('#vbOn').hidden = VB.on; $('#vbOff').hidden = !VB.on; $('#vbNewCode').disabled = VB.on;
     renderSwitch('vbStopV', VB.stopVideo);
     $('#vbCorr').value = VB.corr; $('#vbCorrO').textContent = (VB.corr > 0 ? '+' : '') + VB.corr + ' ms';
@@ -5962,7 +5969,7 @@ if (window.__SP7_BEAMER) (function () {
         cm: trCur() ? { a: trSide(trCur(), 'a'), b: trSide(trCur(), 'b'), ga: trCur().ga, gb: trCur().gb, st: trCur().st, stage: trCur().stage } : null,
         tables: Object.fromEntries(trGroupsUsed().map(g => [g, trTable(g).map(r => [r.name, r.pkt, r.tf - r.tg])])), ranking: (trRanking() || []).map(([p, id]) => [p, trName(id)]) },
       beamer: { open: bmIsOpen(), win: winOpen(), tab: tabAlive(), fs: winOpen() ? BM.fs : BM.tab.fs, view: BV.view, test: BV.test, frame: BT_FRAME },
-      rc: { on: settings.rcOn, ok: RC.ok, code: settings.rcChan + '-' + settings.rcPin, cli: !!settings.rcClient, cliOk: RC.cliOk, state: RC.state },
+      rc: { on: settings.rcOn, ok: RC.ok, code: settings.rcPin, cli: !!settings.rcClient, cliOk: RC.cliOk, state: RC.state },
       log: LOG.slice(0, 30),
       vb: { on: VB.on, code: VB.code, scenes: VB.scenes.map(s => ({ ...s })), last: VB.last, log: VB.log.slice(0, 20).map(x => x.kind + ':' + x.txt), stats: { ...LINK.stats },
         peers: Object.values(LINK.peers).map(p => ({ name: p.name, role: p.role, on: peerOnline(p), lan: dcOpen(p), rtt: p.rtt, sync: p.sync, state: p.state, videos: (p.lists.videos || []).length, tiles: (p.lists.tiles || []).length })) } }),
@@ -6135,8 +6142,8 @@ if (window.__SP7_BEAMER) (function () {
   async function vConnect(code, quiet) {
     LINK.getState = vState; LINK.onMsg = vMsg; LINK.onChange = vConnRender;
     const r = await linkStart(code, { name: VS.name, role: 'video' });
-    if (r !== 'ok') { if (!quiet) toast(r === 'crypto' ? 'Dieser Browser kann nicht verschlüsseln – bitte Chrome oder Edge.' : 'Der Code hat die Form xxxxxx-xxxxxxxx (6 + 8 Zeichen).', 'error'); return false; }
-    const c = codeParse(code); VS.code = c.chan + '-' + c.sec; saveVs(); vLog('info', 'Verbund gestartet'); vConnRender();
+    if (r !== 'ok') { if (!quiet) toast(r === 'crypto' ? 'Dieser Browser kann nicht verschlüsseln – bitte Chrome oder Edge.' : 'Bitte die 6 Ziffern vom Soundboard-PC eingeben (z. B. 482 913).', 'error'); return false; }
+    const c = codeParse(code); VS.code = c.code; saveVs(); vLog('info', 'Verbund gestartet'); vConnRender();
     return true;
   }
   async function vMsg(k, b, p) {
@@ -6196,7 +6203,7 @@ if (window.__SP7_BEAMER) (function () {
   function vSetOpen() { $('#vSetDlg').hidden = false; vSetRender(); }
   function vSetRender() {
     $('#vsName').value = document.activeElement === $('#vsName') ? $('#vsName').value : VS.name;
-    if (document.activeElement !== $('#vsCode')) $('#vsCode').value = VS.code;
+    if (document.activeElement !== $('#vsCode')) $('#vsCode').value = codeShow(VS.code);
     vsGoRender(); $('#vsOff').hidden = !LINK.on;
     $('#vsCorr').value = VS.corr; $('#vsCorrO').textContent = (VS.corr > 0 ? '+' : '') + VS.corr + ' ms';
     const box = $('#vsPeers'); box.textContent = '';
@@ -6207,7 +6214,7 @@ if (window.__SP7_BEAMER) (function () {
     const lg = $('#vsLog'); lg.textContent = '';
     VP.log.slice(0, 10).forEach(x => lg.append(el('li', { class: x.kind }, el('time', { text: hhmm(new Date(x.t)) }), el('span', { text: x.txt }))));
   }
-  function vsGoRender() { const other = $('#vsCode').value.trim().toLowerCase() !== VS.code; $('#vsGo').hidden = LINK.on && !other; $('#vsGo').textContent = LINK.on ? 'Mit diesem Code verbinden' : 'Verbinden'; }
+  function vsGoRender() { const other = ((codeParse($('#vsCode').value) || {}).code || $('#vsCode').value.trim().toLowerCase()) !== VS.code; $('#vsGo').hidden = LINK.on && !other; $('#vsGo').textContent = LINK.on ? 'Mit diesem Code verbinden' : 'Verbinden'; }
   function vEditOpen(id) { VP.edit = id; const it = vItem(id); if (!it) return; $('#veName').value = it.name; vEditRender(); $('#vEditDlg').hidden = false; }
   function vEditRender() {
     const it = vItem(VP.edit); if (!it) { $('#vEditDlg').hidden = true; return; }

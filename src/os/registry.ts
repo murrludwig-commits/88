@@ -107,7 +107,7 @@ export const APPS: Record<AppId, AppDefinition> = {
     defaultSize: { w: 1180, h: 760 },
     minSize: { w: 420, h: 360 },
     single: true,
-    description: 'Soundboard & Turnier-Pult für Schulturniere (v8.6)',
+    description: 'Soundboard & Turnier-Pult für Schulturniere (v8.7)',
   },
   music: {
     id: 'music',

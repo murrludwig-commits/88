@@ -1,6 +1,6 @@
 # Signalpult
 
-Soundboard und Turnier-Pult für Schulturniere (Hallenfußball & Co.) – Version 8.6.
+Soundboard und Turnier-Pult für Schulturniere (Hallenfußball & Co.) – Version 8.7.
 Alles steckt in **einer einzigen Datei**: `signalpult.html`. Keine Installation, kein Server nötig.
 
 ## Starten
@@ -49,6 +49,12 @@ Den Code bitte gleich nach dem ersten Start unter **Einstellungen → Mehr → �
 
 Jedes Gerät speichert seine Daten selbst; zwischen den Geräten werden Befehle und Spielstand übertragen –
 kostenlos über ntfy.sh bzw. im claude.ai-Link über claude.ai.
+**Kurze Codes zum Abtippen:** Fernbedienung und Verbund nutzen je einen **6-stelligen Zahlencode** (z. B. `482 913`).
+Am iPad erscheint dafür die Zahlentastatur; Leerzeichen oder Striche beim Tippen sind egal.
+Fernbedienung: am Laptop „Fernbedienung erlauben“ → Code steht dort → am iPad unter „Dieses Gerät ist die Fernbedienung“ eintippen.
+Verbund: am Soundboard-PC „Verbund starten“ → Code am Video-PC eintippen.
+Wer vorher einen langen Code hatte, bekommt einmalig automatisch einen neuen kurzen – dann am iPad bzw. Video-PC einmal neu eingeben.
+
 **Wichtig: alle Geräte auf dem gleichen Weg öffnen** – entweder alle über die GitHub-Pages-Adresse bzw. die Datei
 oder alle über den claude.ai-Link. Gemischt finden sich die Geräte nicht.
 Daten von einem Weg zum anderen mitnehmen: mit den Sichern-Knöpfen (z. B. Kacheln „Als Datei sichern“,

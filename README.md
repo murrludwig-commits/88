@@ -6,7 +6,7 @@ Ein simuliertes, von macOS und iPadOS inspiriertes Mini-Betriebssystem als Web-A
 
 ## Signalpult
 
-Das Soundboard und Turnier-Pult **Signalpult 8.6** liegt als eigenständige Datei `signalpult.html` im Hauptordner (Anleitung: [SIGNALPULT.md](SIGNALPULT.md)) und ist zusätzlich als App in Aurora OS eingebaut (`public/apps/signalpult.html`, identische Kopie).
+Das Soundboard und Turnier-Pult **Signalpult 8.7** liegt als eigenständige Datei `signalpult.html` im Hauptordner (Anleitung: [SIGNALPULT.md](SIGNALPULT.md)) und ist zusätzlich als App in Aurora OS eingebaut (`public/apps/signalpult.html`, identische Kopie).
 
 ## Starten
 
